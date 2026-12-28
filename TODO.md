@@ -14,3 +14,7 @@
 
 # cenas
 * criar cena onde o sapinho fica só pulando em pedras (pode ser interessantes mudar a visao do jogo)
+ * 7 pedras
+ * alguns bichos ficam em cima da pedra
+ * sapo só se move nas pedras
+* apagar a luz na casa e aparecem vagalumes

@@ -18,6 +18,8 @@ Na área externa, encoste na bolha no canto inferior direito para visitar o
 fundo do lago. Ali o sapo nada em todas as direções e pode escorregar ao
 encostar no topo do escorregador. A bolha no canto superior esquerdo leva de
 volta à superfície. No fundo do lago, o pulo fica desabilitado.
+Uma minhoca passeia pelo fundo: capture-a com a língua para aumentar o contador
+de minhocas ingeridas. Outra aparece três segundos depois.
 
 Execute com:
 

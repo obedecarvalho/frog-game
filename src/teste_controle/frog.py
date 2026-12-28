@@ -232,8 +232,10 @@ def main() -> None:
     worm_wait = 0.0
     table_cooldown = 0.0
     flies_eaten = 0
+    worms_eaten = 0
     fly_clock = 0.0
     fly_respawn = 0.0
+    lake_worm_respawn = 0.0
     caught_fly: tuple[float, float] | None = None
     catch_time = 0.0
     previous_activity = None
@@ -241,7 +243,7 @@ def main() -> None:
     running = True
 
     def leave_disabled_scenes() -> None:
-        nonlocal inside, upstairs, underwater, x, y, portal_transition, slide_time
+        nonlocal inside, upstairs, underwater, x, y, portal_transition, slide_time, caught_fly
         nonlocal sleeping, showering, brushing, eating, using_potty, stair_transition
         if inside:
             inside, upstairs = False, False
@@ -249,6 +251,7 @@ def main() -> None:
             sleeping = showering = brushing = eating = using_potty = stair_transition = 0.0
         if underwater:
             underwater = False
+            caught_fly = None
             x, y = 855.0, 625.0
             if background_channel and background:
                 background_channel.play(background, loops=-1)
@@ -386,6 +389,7 @@ def main() -> None:
         else:
             fly_clock += dt
             fly_respawn = max(0.0, fly_respawn - dt)
+            lake_worm_respawn = max(0.0, lake_worm_respawn - dt)
             portal = DEEP_PORTAL if underwater else LAKE_PORTAL
             if math.hypot(x - portal[0], y - portal[1]) > 75:
                 portal_ready = True
@@ -682,21 +686,29 @@ def main() -> None:
                 catch_time = max(0.0, catch_time - dt)
                 if not catch_time:
                     caught_fly = None
-                    flies_eaten += 1
-                    fly_respawn = 3.0
+                    if underwater:
+                        worms_eaten += 1
+                        lake_worm_respawn = 3.0
+                    else:
+                        flies_eaten += 1
+                        fly_respawn = 3.0
                     effects["mouth"] = 0.8
                     play("fly")
         fly_pos = (490 + 165 * math.sin(fly_clock * 0.9),
                    130 + 50 * math.sin(fly_clock * 1.7))
+        lake_worm_pos = (410 + 130 * math.sin(fly_clock * 0.7),
+                         350 + 85 * math.sin(fly_clock * 1.1))
         tongue_visible = tongue_allowed and (caught_fly is not None or math.hypot(tongue_x, tongue_y) > 0)
         if not menu:
             if tongue_visible and not tongue_was_active and caught_fly is None:
                 play("tongue")
             tongue_was_active = tongue_visible
-        if not menu and not inside and not underwater and not fly_respawn and caught_fly is None and tongue_visible:
+        prey_available = not lake_worm_respawn if underwater else not fly_respawn
+        prey_pos = lake_worm_pos if underwater else fly_pos
+        if not menu and not inside and prey_available and caught_fly is None and tongue_visible:
             tongue_end = (fx + tongue_x * 120, fy + tongue_y * 120)
-            if tongue_hits_fly((fx, fy), tongue_end, fly_pos):
-                caught_fly = fly_pos
+            if tongue_hits_fly((fx, fy), tongue_end, prey_pos):
+                caught_fly = prey_pos
                 catch_time = 0.45
         if swimming and not diving and not jumping and not underwater:
             pygame.draw.ellipse(screen, (191, 238, 244), (fx - 47, fy + 8, 94, 22), 3)
@@ -770,7 +782,7 @@ def main() -> None:
         if sleeping:
             zzz = small.render("Zzz...", True, (90, 105, 155))
             screen.blit(zzz, (fx + 35, fy - 60 - int(5 * math.sin(elapsed * 2))))
-        elif inside and (showering or (not upstairs and TABLE.inflate(130, 130).collidepoint(x, y))):
+        elif inside and (showering or eating):
             # Braço e mão acompanham o objeto enquanto o sapo estiver por perto.
             hand = (fx + 48, fy - 12)
             pygame.draw.line(screen, frog_color, (fx + 25, fy + 8), hand, 12)
@@ -827,6 +839,14 @@ def main() -> None:
             pygame.draw.ellipse(screen, (225, 244, 249), (fly_x, fly_y - 13, 12, 11))
             pygame.draw.circle(screen, (55, 60, 55), (fly_x, fly_y), 6)
 
+        if underwater and (caught_fly is not None or not lake_worm_respawn):
+            worm_x, worm_y = end if caught_fly is not None and tongue_visible else map(int, lake_worm_pos)
+            worm_points = [(worm_x - 16 + i * 4,
+                            worm_y + int(4 * math.sin(i * 0.8 - fly_clock * 5)))
+                           for i in range(9)]
+            pygame.draw.lines(screen, (196, 113, 121), False, worm_points, 6)
+            pygame.draw.circle(screen, (78, 54, 52), (worm_x + 15, worm_y - 1), 2)
+
         if not inside and house_enabled:
             portal = DEEP_PORTAL if underwater else LAKE_PORTAL
             pygame.draw.circle(screen, (220, 250, 252), portal, 29, 3)
@@ -840,6 +860,8 @@ def main() -> None:
 
         counter = small.render(f"Moscas: {flies_eaten}", True, (45, 90, 58))
         screen.blit(counter, (20, 18))
+        worm_counter = small.render(f"Minhocas: {worms_eaten}", True, (45, 90, 58))
+        screen.blit(worm_counter, (20, 43))
 
         if menu:
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
