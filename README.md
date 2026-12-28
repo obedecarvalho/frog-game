@@ -28,13 +28,17 @@ Em **Ações**, escolha a duração das atividades: rápida (3 segundos), normal
 (5 segundos) ou lenta (10 segundos). A mudança vale para a próxima atividade;
 os gestos curtos e a escada mantêm sua duração.
 
+Toque a mosca com a língua para puxá-la até a boca. O contador mostra quantas
+foram ingeridas, e outra mosca aparece após três segundos.
+
 L2 (botão 6) levanta a mão esquerda e R2 (botão 7) levanta a mão direita.
 Pressione os dois juntos para o sapo pular no lugar com braços e pernas abertos.
 X (botão 2) abre a boca. R1 (botão 5) faz o sapo virar de costas na grama
 ou mergulhar na água. O sapo incha e desincha continuamente.
 
 No teclado, use WASD ou setas para mover, teclas 1 a 8 para as ações e Esc para
-abrir o menu. No menu, use as setas e Enter.
+abrir o menu. Segure espaço para esticar a língua na direção do último movimento.
+No menu, use as setas e Enter.
 
 ## Playground de diagnóstico
 

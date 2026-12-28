@@ -3,5 +3,12 @@
 * adicionar musica para acoes
 
 # interações do jogo
-* comer a mosca
-* contador de moscas ingeridas
+* modo "time atack"
+  * a cada fase é inserido de forma incremental a quantidade de moscas na tela
+  * o usuario tem tempo para comer todas as moscas
+  * mostrador de fase e de moscas ingeridas/total
+* modo "contador"
+  * cada mosca fica um tempo finito na tela
+  * varias moscas ao mesmo tempo na tela
+  * mostrador de moscas ingeridas/total
+  * pode/ou nao ir reduzindo o tempo que as moscas ficam na tela (ou quantidade de moscas)

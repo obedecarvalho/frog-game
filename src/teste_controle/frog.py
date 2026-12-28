@@ -24,6 +24,17 @@ FROG_RADIUS = 27
 FROG_COLORS = [(89, 194, 90), (246, 190, 78), (128, 173, 237), (225, 135, 187)]
 
 
+def tongue_hits_fly(start: tuple[float, float], end: tuple[float, float],
+                    fly: tuple[float, float]) -> bool:
+    """Verifica o contato da mosca com qualquer ponto da língua."""
+    vx, vy = end[0] - start[0], end[1] - start[1]
+    length_squared = vx * vx + vy * vy
+    if not length_squared:
+        return False
+    t = max(0.0, min(1.0, ((fly[0] - start[0]) * vx + (fly[1] - start[1]) * vy) / length_squared))
+    return math.hypot(fly[0] - start[0] - t * vx, fly[1] - start[1] - t * vy) <= 11
+
+
 def in_pond(x: float, y: float) -> bool:
     return ((x - POND.centerx) / (POND.width / 2)) ** 2 + ((y - POND.centery) / (POND.height / 2)) ** 2 < 1
 
@@ -147,6 +158,11 @@ def main() -> None:
     eating_duration = action_speeds[speed_index][1]
     worm_wait = 0.0
     table_cooldown = 0.0
+    flies_eaten = 0
+    fly_clock = 0.0
+    fly_respawn = 0.0
+    caught_fly: tuple[float, float] | None = None
+    catch_time = 0.0
     running = True
 
     def action(name: str) -> None:
@@ -263,6 +279,8 @@ def main() -> None:
                 dx += hx
                 dy -= hy
             tongue_x, tongue_y = filtered(axis(joystick, 2), axis(joystick, 3))
+        if keys[pygame.K_SPACE] and not menu and not (tongue_x or tongue_y):
+            tongue_x, tongue_y = facing
         if menu:
             menu_dy = 0.0
             if joystick:
@@ -275,6 +293,8 @@ def main() -> None:
                 menu_choice = (menu_choice + (1 if menu_dy > 0 else -1)) % 5
                 menu_move_ready = False
         else:
+            fly_clock += dt
+            fly_respawn = max(0.0, fly_respawn - dt)
             transitioning = stair_transition > 0
             if transitioning:
                 stair_transition = max(0.0, stair_transition - dt)
@@ -487,6 +507,28 @@ def main() -> None:
         pulse_eyes = abs(math.sin((0.8 - effects["eyes"]) / 0.8 * math.pi * 3)) if "eyes" in effects else 0
         diving = "dive" in effects and not jumping
         turned = "turn" in effects
+        tongue_allowed = (not sleeping and not showering and not brushing
+                          and not using_potty and not eating and not stair_transition
+                          and not diving and not turned)
+        if caught_fly is not None and not menu:
+            if inside or not tongue_allowed:
+                caught_fly = None
+            else:
+                catch_time = max(0.0, catch_time - dt)
+                if not catch_time:
+                    caught_fly = None
+                    flies_eaten += 1
+                    fly_respawn = 3.0
+                    effects["mouth"] = 0.8
+                    play("mouth")
+        fly_pos = (490 + 165 * math.sin(fly_clock * 0.9),
+                   130 + 50 * math.sin(fly_clock * 1.7))
+        tongue_visible = tongue_allowed and (caught_fly is not None or math.hypot(tongue_x, tongue_y) > 0)
+        if not menu and not inside and not fly_respawn and caught_fly is None and tongue_visible:
+            tongue_end = (fx + tongue_x * 120, fy + tongue_y * 120)
+            if tongue_hits_fly((fx, fy), tongue_end, fly_pos):
+                caught_fly = fly_pos
+                catch_time = 0.45
         if swimming and not diving and not jumping:
             pygame.draw.ellipse(screen, (191, 238, 244), (fx - 47, fy + 8, 94, 22), 3)
         elif not diving:
@@ -515,7 +557,6 @@ def main() -> None:
                     pygame.draw.circle(screen, (255, 255, 239), (fx + ex, fy - 27), eye_size)
                     pygame.draw.circle(screen, (38, 53, 39), (fx + ex + int(facing[0] * 3), fy - 27 + int(facing[1] * 3)), 4)
             if not turned and not sleeping and not showering:
-                tongue_visible = not menu and not stair_transition and not brushing and not using_potty and math.hypot(tongue_x, tongue_y) > 0
                 if "mouth" in effects or tongue_visible or eating or brushing:
                     opening = (1.0 if brushing else (0.3 + 0.7 * abs(math.sin(elapsed * 8))) if eating else 1.0 if tongue_visible else
                                abs(math.sin((0.8 - effects["mouth"]) / 0.8 * math.pi * 3)))
@@ -531,8 +572,13 @@ def main() -> None:
                 pygame.draw.circle(screen, (225, 250, 250), (fx - 20 + i * 13, fy + int(5 * math.sin(elapsed * 5 + i))), 3 + i % 2, 2)
         if swimming and not diving and not jumping:
             pygame.draw.arc(screen, (191, 238, 244), (fx - 48, fy + 4, 96, 28), 3.15, 6.2, 3)
-        if not menu and not sleeping and not showering and not brushing and not using_potty and not eating and not stair_transition and not diving and not turned and math.hypot(tongue_x, tongue_y) > 0:
-            end = (int(fx + tongue_x * 120), int(fy + tongue_y * 120))
+        if tongue_visible:
+            if caught_fly is not None:
+                progress = catch_time / 0.45
+                end = (int(fx + (caught_fly[0] - fx) * progress),
+                       int(fy + (caught_fly[1] - fy) * progress))
+            else:
+                end = (int(fx + tongue_x * 120), int(fy + tongue_y * 120))
             pygame.draw.line(screen, (239, 110, 133), (fx, fy), end, 9)
             pygame.draw.circle(screen, (239, 110, 133), end, 6)
         if "fart" in effects and not diving:
@@ -596,12 +642,14 @@ def main() -> None:
             pygame.draw.arc(screen, (202, 229, 157), (end[0] - 15, end[1] - 3, 30, 12), 3.2, 6.1, 2)
 
         # A mosca voa acima do sapo e permanece visível quando seus caminhos se cruzam.
-        if not inside:
-            fly_x = int(490 + 165 * math.sin(elapsed * 0.9))
-            fly_y = int(130 + 50 * math.sin(elapsed * 1.7))
+        if not inside and (caught_fly is not None or not fly_respawn):
+            fly_x, fly_y = end if caught_fly is not None and tongue_visible else map(int, fly_pos)
             pygame.draw.ellipse(screen, (225, 244, 249), (fly_x - 12, fly_y - 13, 12, 11))
             pygame.draw.ellipse(screen, (225, 244, 249), (fly_x, fly_y - 13, 12, 11))
             pygame.draw.circle(screen, (55, 60, 55), (fly_x, fly_y), 6)
+
+        counter = small.render(f"Moscas: {flies_eaten}", True, (45, 90, 58))
+        screen.blit(counter, (20, 18))
 
         if menu:
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)

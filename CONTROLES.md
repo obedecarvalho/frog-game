@@ -11,8 +11,9 @@
 | **6** | Levantar a mão esquerda |
 | **7** | Levantar a mão direita |
 | **8** | Virar de costas na grama ou mergulhar na água |
+| **Espaço** | Esticar a língua na direção do último movimento |
 | **Esc** | Abrir ou fechar o menu |
 
 No menu, use **setas ou W/S** para navegar e **Enter ou espaço** para confirmar.
 
-A língua e o pulo com braços e pernas abertos ainda não têm atalhos no teclado.
+O pulo com braços e pernas abertos ainda não tem atalho no teclado.
