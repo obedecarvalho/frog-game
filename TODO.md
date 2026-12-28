@@ -11,3 +11,6 @@
   * varias moscas ao mesmo tempo na tela
   * mostrador de moscas ingeridas/total
   * pode/ou nao ir reduzindo o tempo que as moscas ficam na tela (ou quantidade de moscas)
+
+# cenas
+* criar cena onde o sapinho fica só pulando em pedras (pode ser interessantes mudar a visao do jogo)

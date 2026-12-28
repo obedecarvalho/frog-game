@@ -14,6 +14,11 @@ segurando uma escova. Use a escada novamente para voltar.
 No mesmo andar, aproxime-se da pia para o sapo escovar os dentes.
 Ao se aproximar do penico verde, ele o usa por alguns segundos.
 
+Na área externa, encoste na bolha no canto inferior direito para visitar o
+fundo do lago. Ali o sapo nada em todas as direções e pode escorregar ao
+encostar no topo do escorregador. A bolha no canto superior esquerdo leva de
+volta à superfície. No fundo do lago, o pulo fica desabilitado.
+
 Execute com:
 
 ```bash
@@ -23,7 +28,8 @@ uv run jogo-sapo
 Use o analógico esquerdo ou direcional para mover e o analógico direito para
 mostrar e direcionar a língua. Os botões 0 a 7 fazem ações divertidas; Select
 ou Start abrem o menu para adultos. No menu, use o direcional e o botão
-2 (X) para escolher. O menu também permite habilitar ou desabilitar a casa.
+2 (X) para escolher. A opção **Cenas** habilita ou desabilita a casa e o
+acesso ao fundo do lago.
 Em **Ações**, escolha a duração das atividades: rápida (3 segundos), normal
 (5 segundos) ou lenta (10 segundos). A mudança vale para a próxima atividade;
 os gestos curtos e a escada mantêm sua duração.

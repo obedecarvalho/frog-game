@@ -22,6 +22,10 @@ POTTY = pygame.Rect(720, 155, 120, 100)
 FURNITURE = (BED, TABLE, STAIRS)
 FROG_RADIUS = 27
 FROG_COLORS = [(89, 194, 90), (246, 190, 78), (128, 173, 237), (225, 135, 187)]
+LAKE_PORTAL = (920, 625)
+DEEP_PORTAL = (100, 110)
+SLIDE_START = (610, 240)
+SLIDE_END = (810, 470)
 
 
 def tongue_hits_fly(start: tuple[float, float], end: tuple[float, float],
@@ -161,9 +165,12 @@ def main() -> None:
         "stairs": make_theme((330, 392, 494, 659), 0.18),
         "fly": make_theme((659, 784, 988, 1047), 0.14),
         "tongue": make_theme((440, 659, 880), 0.09),
+        "slide": make_theme((523, 659, 784, 659, 523, 392), 0.15),
     }
     background = make_theme((262, 330, 392, 330, 294, 349, 440, 349,
                              330, 392, 494, 392, 294, 349, 392, 330), 0.42)
+    deep_background = make_theme((196, 247, 294, 247, 220, 262, 330, 262,
+                                  247, 294, 370, 294, 220, 262, 294, 247), 0.52)
     background_channel = None
     if pygame.mixer.get_init() and background:
         pygame.mixer.set_reserved(1)
@@ -190,6 +197,12 @@ def main() -> None:
     joystick = None
     x, y = 320.0, 390.0
     inside = False
+    underwater = False
+    portal_transition = 0.0
+    portal_switched = False
+    portal_ready = True
+    slide_time = 0.0
+    slide_ready = True
     house_enabled = True
     upstairs = False
     stairs_cooldown = 0.0
@@ -227,9 +240,25 @@ def main() -> None:
     tongue_was_active = False
     running = True
 
+    def leave_disabled_scenes() -> None:
+        nonlocal inside, upstairs, underwater, x, y, portal_transition, slide_time
+        nonlocal sleeping, showering, brushing, eating, using_potty, stair_transition
+        if inside:
+            inside, upstairs = False, False
+            x, y = float(HOUSE.centerx), float(HOUSE.bottom + FROG_RADIUS + 23)
+            sleeping = showering = brushing = eating = using_potty = stair_transition = 0.0
+        if underwater:
+            underwater = False
+            x, y = 855.0, 625.0
+            if background_channel and background:
+                background_channel.play(background, loops=-1)
+        portal_transition = slide_time = 0.0
+        effects.clear()
+        bubbles.clear()
+
     def action(name: str) -> None:
         nonlocal color
-        if name == "turn" and in_water(x, y, inside, upstairs):
+        if name == "turn" and not underwater and in_water(x, y, inside, upstairs):
             name = "dive"
         if name == "dive":
             effects.pop("turn", None)
@@ -286,17 +315,13 @@ def main() -> None:
                             update_sound_setting()
                         elif menu_choice == 3:
                             house_enabled = not house_enabled
-                            if not house_enabled and inside:
-                                inside, upstairs = False, False
-                                x, y = float(HOUSE.centerx), float(HOUSE.bottom + FROG_RADIUS + 23)
-                                sleeping = showering = brushing = eating = using_potty = stair_transition = 0.0
-                                effects.clear()
-                                bubbles.clear()
+                            if not house_enabled:
+                                leave_disabled_scenes()
                         elif menu_choice == 4:
                             speed_index = (speed_index + 1) % len(action_speeds)
                         else:
                             running = False
-                elif not sleeping and not showering and not brushing and not using_potty and not eating and not stair_transition and event.key in key_actions:
+                elif not sleeping and not showering and not brushing and not using_potty and not eating and not stair_transition and not portal_transition and not slide_time and event.key in key_actions:
                     action(key_actions[event.key])
             elif event.type == pygame.JOYBUTTONDOWN and joystick is not None and event.instance_id == joystick.get_instance_id():
                 if event.button in (6, 7):
@@ -314,18 +339,14 @@ def main() -> None:
                         update_sound_setting()
                     elif menu_choice == 3:
                         house_enabled = not house_enabled
-                        if not house_enabled and inside:
-                            inside, upstairs = False, False
-                            x, y = float(HOUSE.centerx), float(HOUSE.bottom + FROG_RADIUS + 23)
-                            sleeping = showering = brushing = eating = using_potty = stair_transition = 0.0
-                            effects.clear()
-                            bubbles.clear()
+                        if not house_enabled:
+                            leave_disabled_scenes()
                     elif menu_choice == 4:
                         speed_index = (speed_index + 1) % len(action_speeds)
                     else:
                         running = False
-                elif not menu and not sleeping and not showering and not brushing and not using_potty and not eating and not stair_transition and event.button in actions:
-                    if event.button in (6, 7) and {6, 7}.issubset(held_triggers):
+                elif not menu and not sleeping and not showering and not brushing and not using_potty and not eating and not stair_transition and not portal_transition and not slide_time and event.button in actions:
+                    if not underwater and event.button in (6, 7) and {6, 7}.issubset(held_triggers):
                         effects.pop("left_hand", None)
                         effects.pop("right_hand", None)
                         effects["jump"] = 0.8
@@ -365,6 +386,40 @@ def main() -> None:
         else:
             fly_clock += dt
             fly_respawn = max(0.0, fly_respawn - dt)
+            portal = DEEP_PORTAL if underwater else LAKE_PORTAL
+            if math.hypot(x - portal[0], y - portal[1]) > 75:
+                portal_ready = True
+            if house_enabled and not inside and not portal_transition and portal_ready and not slide_time and math.hypot(x - portal[0], y - portal[1]) < 42:
+                portal_transition = 0.7
+                portal_switched = False
+                portal_ready = False
+                effects.clear()
+                bubbles.clear()
+                caught_fly = None
+                play("bubble")
+            if portal_transition:
+                portal_transition = max(0.0, portal_transition - dt)
+                if portal_transition <= 0.35 and not portal_switched:
+                    underwater = not underwater
+                    portal_switched = True
+                    x, y = (165.0, 110.0) if underwater else (855.0, 625.0)
+                    if background_channel:
+                        track = deep_background if underwater else background
+                        if track:
+                            background_channel.play(track, loops=-1)
+            if underwater:
+                if math.hypot(x - SLIDE_START[0], y - SLIDE_START[1]) > 70:
+                    slide_ready = True
+                if not portal_transition and not slide_time and slide_ready and math.hypot(x - SLIDE_START[0], y - SLIDE_START[1]) < 35:
+                    slide_time = 1.6
+                    slide_ready = False
+                    effects.clear()
+                    play("slide")
+                if slide_time and not portal_transition:
+                    slide_time = max(0.0, slide_time - dt)
+                    progress = 1 - slide_time / 1.6
+                    x = SLIDE_START[0] + (SLIDE_END[0] - SLIDE_START[0]) * progress
+                    y = SLIDE_START[1] + (SLIDE_END[1] - SLIDE_START[1]) * progress ** 2
             transitioning = stair_transition > 0
             if transitioning:
                 stair_transition = max(0.0, stair_transition - dt)
@@ -412,18 +467,20 @@ def main() -> None:
                     x, y = float(TABLE.centerx), float(TABLE.bottom + FROG_RADIUS + 30)
                     table_cooldown = 1.0
             magnitude = math.hypot(dx, dy)
-            if "jump" in effects or sleeping or showering or brushing or using_potty or eating or transitioning:
+            if "jump" in effects or sleeping or showering or brushing or using_potty or eating or transitioning or portal_transition or slide_time:
                 dx, dy, magnitude = 0.0, 0.0, 0.0
             if magnitude > 1:
                 dx, dy = dx / magnitude, dy / magnitude
-            swimming = in_water(x, y, inside, upstairs)
+            swimming = underwater or in_water(x, y, inside, upstairs)
             if magnitude > 0:
                 facing = (dx / math.hypot(dx, dy), dy / math.hypot(dx, dy))
                 next_x = max(45, min(WIDTH - 45, x + dx * (135 if swimming else 180) * dt))
                 next_y = max(45, min(HEIGHT - 45, y + dy * (135 if swimming else 180) * dt))
                 bed_contact = BED.inflate(FROG_RADIUS * 2, FROG_RADIUS * 2)
                 stair_contact = STAIRS.inflate(FROG_RADIUS * 2, FROG_RADIUS * 2)
-                if inside and stairs_ready and not stairs_cooldown and stair_contact.collidepoint(next_x, next_y):
+                if underwater:
+                    x, y = next_x, next_y
+                elif inside and stairs_ready and not stairs_cooldown and stair_contact.collidepoint(next_x, next_y):
                     stair_transition = 0.9
                     x, y = float(STAIRS.centerx), float(STAIRS.top + 25)
                     stairs_ready = False
@@ -499,7 +556,37 @@ def main() -> None:
                 play(activity)
             previous_activity = activity
 
-        if not inside:
+        if underwater:
+            screen.fill((118, 205, 229))
+            for rx, ry, rw, rh in ((130, 205, 110, 40), (350, 85, 90, 30),
+                                    (390, 455, 120, 35), (750, 120, 95, 35),
+                                    (760, 565, 100, 30)):
+                pygame.draw.arc(screen, (190, 236, 242), (rx, ry, rw, rh), 0.3, 2.7, 3)
+            for rock_x, rock_y, w, h in ((135, 525, 75, 48), (350, 600, 90, 55),
+                                         (530, 365, 70, 44), (870, 560, 90, 52),
+                                         (320, 245, 65, 40)):
+                pygame.draw.ellipse(screen, (126, 158, 153), (rock_x, rock_y, w, h))
+                pygame.draw.ellipse(screen, (164, 184, 173), (rock_x + 6, rock_y + 4, w - 15, h - 14))
+            for plant_x, plant_y in ((70, 360), (245, 440), (440, 165), (570, 565),
+                                     (870, 290), (945, 450)):
+                for side in (-1, 0, 1):
+                    leaf = (plant_x + side * 12, plant_y + abs(side) * 5)
+                    pygame.draw.ellipse(screen, (72, 157, 120),
+                                        (leaf[0] - 7, leaf[1] - 18, 14, 36))
+                pygame.draw.circle(screen, (57, 139, 108), (plant_x, plant_y + 5), 7)
+            for i in range(18):
+                bx = 35 + i * 55 + int(8 * math.sin(elapsed + i))
+                by = int((650 - elapsed * (22 + i % 3 * 5) - i * 41) % 680)
+                pygame.draw.circle(screen, (178, 226, 231), (bx, by), 4 + i % 5, 2)
+            # O escorregador é visto de cima, como os móveis da casa.
+            slide_points = [(int(SLIDE_START[0] + (SLIDE_END[0] - SLIDE_START[0]) * i / 30),
+                             int(SLIDE_START[1] + (SLIDE_END[1] - SLIDE_START[1]) * (i / 30) ** 2))
+                            for i in range(31)]
+            pygame.draw.lines(screen, (214, 137, 73), False, slide_points, 32)
+            pygame.draw.lines(screen, (250, 198, 100), False, slide_points, 22)
+            pygame.draw.circle(screen, (180, 121, 75), SLIDE_START, 25)
+            pygame.draw.circle(screen, (234, 182, 100), SLIDE_START, 18)
+        elif not inside:
             screen.fill((157, 215, 119))
             for gx, gy in [(65, 90), (240, 145), (430, 75), (120, 570), (380, 600),
                            (520, 500), (900, 100), (925, 610), (650, 620)]:
@@ -574,7 +661,7 @@ def main() -> None:
             for stair_y in range(STAIRS.top + 26, STAIRS.bottom - 6, 25):
                 pygame.draw.line(screen, (125, 79, 49), (STAIRS.left + 10, stair_y),
                                  (STAIRS.right - 10, stair_y), 4)
-        swimming = in_water(x, y, inside, upstairs)
+        swimming = underwater or in_water(x, y, inside, upstairs)
         jumping = "jump" in effects
         jump = (math.sin((0.8 - effects["jump"]) / 0.8 * math.pi) * 85
                 if jumping else abs(math.sin((0.9 - stair_transition) * 15)) * 6
@@ -585,7 +672,7 @@ def main() -> None:
         pulse_eyes = abs(math.sin((0.8 - effects["eyes"]) / 0.8 * math.pi * 3)) if "eyes" in effects else 0
         diving = "dive" in effects and not jumping
         turned = "turn" in effects
-        tongue_allowed = (not sleeping and not showering and not brushing
+        tongue_allowed = (not portal_transition and not slide_time and not sleeping and not showering and not brushing
                           and not using_potty and not eating and not stair_transition
                           and not diving and not turned)
         if caught_fly is not None and not menu:
@@ -606,19 +693,29 @@ def main() -> None:
             if tongue_visible and not tongue_was_active and caught_fly is None:
                 play("tongue")
             tongue_was_active = tongue_visible
-        if not menu and not inside and not fly_respawn and caught_fly is None and tongue_visible:
+        if not menu and not inside and not underwater and not fly_respawn and caught_fly is None and tongue_visible:
             tongue_end = (fx + tongue_x * 120, fy + tongue_y * 120)
             if tongue_hits_fly((fx, fy), tongue_end, fly_pos):
                 caught_fly = fly_pos
                 catch_time = 0.45
-        if swimming and not diving and not jumping:
+        if swimming and not diving and not jumping and not underwater:
             pygame.draw.ellipse(screen, (191, 238, 244), (fx - 47, fy + 8, 94, 22), 3)
-        elif not diving:
+        elif not diving and not underwater:
             pygame.draw.ellipse(screen, (107, 172, 88), (int(x) - 37, int(y) + 24, 74, 15))
             pygame.draw.ellipse(screen, frog_color, (fx - 47, fy + 10, 35, 22))
             pygame.draw.ellipse(screen, frog_color, (fx + 12, fy + 10, 35, 22))
         if not diving:
             size = int(35 + 8 * pulse_puff)
+            if underwater:
+                for side in (-1, 1):
+                    stroke = math.sin(elapsed * 7 + (0 if side == 1 else math.pi))
+                    hand = (fx + side * (45 + int(7 * stroke)), fy - 2 + int(9 * stroke))
+                    foot = (fx + side * (32 + int(6 * stroke)), fy + 28 + int(7 * stroke))
+                    if ("left_hand" if side == -1 else "right_hand") not in effects:
+                        pygame.draw.line(screen, frog_color, (fx + side * 23, fy + 5), hand, 10)
+                        pygame.draw.circle(screen, frog_color, hand, 7)
+                    pygame.draw.line(screen, frog_color, (fx + side * 18, fy + 20), foot, 11)
+                    pygame.draw.ellipse(screen, frog_color, (foot[0] - 10, foot[1] - 5, 20, 11))
             pygame.draw.ellipse(screen, frog_color, (fx - size, fy - 29, size * 2, 60))
             for side, name in ((-1, "left_hand"), (1, "right_hand")):
                 if name in effects or jumping:
@@ -652,7 +749,7 @@ def main() -> None:
         else:
             for i in range(4):
                 pygame.draw.circle(screen, (225, 250, 250), (fx - 20 + i * 13, fy + int(5 * math.sin(elapsed * 5 + i))), 3 + i % 2, 2)
-        if swimming and not diving and not jumping:
+        if swimming and not diving and not jumping and not underwater:
             pygame.draw.arc(screen, (191, 238, 244), (fx - 48, fy + 4, 96, 28), 3.15, 6.2, 3)
         if tongue_visible:
             if caught_fly is not None:
@@ -724,11 +821,22 @@ def main() -> None:
             pygame.draw.arc(screen, (202, 229, 157), (end[0] - 15, end[1] - 3, 30, 12), 3.2, 6.1, 2)
 
         # A mosca voa acima do sapo e permanece visível quando seus caminhos se cruzam.
-        if not inside and (caught_fly is not None or not fly_respawn):
+        if not inside and not underwater and (caught_fly is not None or not fly_respawn):
             fly_x, fly_y = end if caught_fly is not None and tongue_visible else map(int, fly_pos)
             pygame.draw.ellipse(screen, (225, 244, 249), (fly_x - 12, fly_y - 13, 12, 11))
             pygame.draw.ellipse(screen, (225, 244, 249), (fly_x, fly_y - 13, 12, 11))
             pygame.draw.circle(screen, (55, 60, 55), (fly_x, fly_y), 6)
+
+        if not inside and house_enabled:
+            portal = DEEP_PORTAL if underwater else LAKE_PORTAL
+            pygame.draw.circle(screen, (220, 250, 252), portal, 29, 3)
+            pygame.draw.circle(screen, (255, 255, 255), (portal[0] - 10, portal[1] - 10), 5)
+        if portal_transition:
+            for i in range(14):
+                radius = 5 + i % 4 * 3
+                bx = int(WIDTH / 2 + math.sin(i * 2.4) * (120 + i * 25))
+                by = int((i * 93 + portal_transition * 280) % HEIGHT)
+                pygame.draw.circle(screen, (217, 248, 250), (bx, by), radius, 2)
 
         counter = small.render(f"Moscas: {flies_eaten}", True, (45, 90, 58))
         screen.blit(counter, (20, 18))
@@ -742,7 +850,7 @@ def main() -> None:
             screen.blit(heading, heading.get_rect(center=(500, 220)))
             options = ["Continuar", f"Sons: {'ligados' if sound_on else 'desligados'}",
                        f"Música de fundo: {'ligada' if background_on else 'desligada'}",
-                       f"Casa: {'habilitada' if house_enabled else 'desabilitada'}",
+                       f"Cenas: {'habilitada' if house_enabled else 'desabilitada'}",
                        f"Ações: {action_speeds[speed_index][0]} ({int(action_speeds[speed_index][1])} s)",
                        "Sair do jogo"]
             for i, label in enumerate(options):
