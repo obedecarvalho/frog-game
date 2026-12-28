@@ -13,6 +13,9 @@ andar, onde fica o chuveiro: ao entrar nele, o sapo fecha os olhos e toma banho
 segurando uma escova. Use a escada novamente para voltar.
 No mesmo andar, aproxime-se da pia para o sapo escovar os dentes.
 Ao se aproximar do penico verde, ele o usa por alguns segundos.
+No térreo ou no banheiro, encoste no interruptor para apagar ou acender a luz
+da casa. No escuro aparecem vagalumes que o sapo pode pegar com a língua;
+o contador aumenta ao ingeri-los, e outro aparece após três segundos.
 
 Na área externa, encoste na bolha no canto inferior direito para visitar o
 fundo do lago. Ali o sapo nada em todas as direções e pode escorregar ao

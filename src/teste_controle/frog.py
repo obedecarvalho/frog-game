@@ -24,8 +24,10 @@ FROG_RADIUS = 27
 FROG_COLORS = [(89, 194, 90), (246, 190, 78), (128, 173, 237), (225, 135, 187)]
 LAKE_PORTAL = (920, 625)
 DEEP_PORTAL = (100, 110)
-SLIDE_START = (610, 240)
-SLIDE_END = (810, 470)
+SLIDE = pygame.Rect(720, 145, 120, 409)
+SLIDE_START = (SLIDE.centerx, SLIDE.top + 15)
+SLIDE_END = (SLIDE.centerx, SLIDE.bottom - 15)
+LIGHT_SWITCH = (500, 100)
 
 
 def tongue_hits_fly(start: tuple[float, float], end: tuple[float, float],
@@ -202,6 +204,7 @@ def main() -> None:
     portal_switched = False
     portal_ready = True
     slide_time = 0.0
+    slide_bubble_timer = 0.0
     slide_ready = True
     house_enabled = True
     upstairs = False
@@ -233,9 +236,13 @@ def main() -> None:
     table_cooldown = 0.0
     flies_eaten = 0
     worms_eaten = 0
+    fireflies_eaten = 0
+    light_on = True
+    switch_ready = True
     fly_clock = 0.0
     fly_respawn = 0.0
     lake_worm_respawn = 0.0
+    firefly_respawn = 0.0
     caught_fly: tuple[float, float] | None = None
     catch_time = 0.0
     previous_activity = None
@@ -390,6 +397,16 @@ def main() -> None:
             fly_clock += dt
             fly_respawn = max(0.0, fly_respawn - dt)
             lake_worm_respawn = max(0.0, lake_worm_respawn - dt)
+            firefly_respawn = max(0.0, firefly_respawn - dt)
+            if inside:
+                switch_distance = math.hypot(x - LIGHT_SWITCH[0], y - LIGHT_SWITCH[1])
+                if switch_distance > 65:
+                    switch_ready = True
+                if switch_ready and switch_distance < 38:
+                    light_on = not light_on
+                    switch_ready = False
+                    caught_fly = None
+                    play("eyes")
             portal = DEEP_PORTAL if underwater else LAKE_PORTAL
             if math.hypot(x - portal[0], y - portal[1]) > 75:
                 portal_ready = True
@@ -416,6 +433,7 @@ def main() -> None:
                     slide_ready = True
                 if not portal_transition and not slide_time and slide_ready and math.hypot(x - SLIDE_START[0], y - SLIDE_START[1]) < 35:
                     slide_time = 1.6
+                    slide_bubble_timer = 0.0
                     slide_ready = False
                     effects.clear()
                     play("slide")
@@ -423,7 +441,12 @@ def main() -> None:
                     slide_time = max(0.0, slide_time - dt)
                     progress = 1 - slide_time / 1.6
                     x = SLIDE_START[0] + (SLIDE_END[0] - SLIDE_START[0]) * progress
-                    y = SLIDE_START[1] + (SLIDE_END[1] - SLIDE_START[1]) * progress ** 2
+                    y = SLIDE_START[1] + (SLIDE_END[1] - SLIDE_START[1]) * progress
+                    slide_bubble_timer -= dt
+                    if slide_bubble_timer <= 0:
+                        bubbles.append([x + random.uniform(-25, 25), y,
+                                        random.uniform(5, 10), random.uniform(-18, 18)])
+                        slide_bubble_timer = 0.12
             transitioning = stair_transition > 0
             if transitioning:
                 stair_transition = max(0.0, stair_transition - dt)
@@ -522,11 +545,13 @@ def main() -> None:
                       and y >= HOUSE.bottom + FROG_RADIUS
                       and next_y <= HOUSE.bottom + FROG_RADIUS):
                     inside = True
+                    caught_fly = None
                     x, y = 500.0, 550.0
                     bubbles.clear()
                     effects.pop("dive", None)
                 elif inside and not upstairs and dy > 0 and 460 <= next_x <= 540 and next_y >= 605:
                     inside = False
+                    caught_fly = None
                     x, y = float(HOUSE.centerx), float(HOUSE.bottom + FROG_RADIUS + 23)
                     bubbles.clear()
                 else:
@@ -582,14 +607,11 @@ def main() -> None:
                 bx = 35 + i * 55 + int(8 * math.sin(elapsed + i))
                 by = int((650 - elapsed * (22 + i % 3 * 5) - i * 41) % 680)
                 pygame.draw.circle(screen, (178, 226, 231), (bx, by), 4 + i % 5, 2)
-            # O escorregador é visto de cima, como os móveis da casa.
-            slide_points = [(int(SLIDE_START[0] + (SLIDE_END[0] - SLIDE_START[0]) * i / 30),
-                             int(SLIDE_START[1] + (SLIDE_END[1] - SLIDE_START[1]) * (i / 30) ** 2))
-                            for i in range(31)]
-            pygame.draw.lines(screen, (214, 137, 73), False, slide_points, 32)
-            pygame.draw.lines(screen, (250, 198, 100), False, slide_points, 22)
-            pygame.draw.circle(screen, (180, 121, 75), SLIDE_START, 25)
-            pygame.draw.circle(screen, (234, 182, 100), SLIDE_START, 18)
+            pygame.draw.rect(screen, (226, 73, 73), SLIDE, border_radius=8)
+            pygame.draw.rect(screen, (250, 245, 235), SLIDE.inflate(-16, -12), border_radius=4)
+            for slide_y in range(SLIDE.top + 26, SLIDE.bottom - 6, 25):
+                pygame.draw.line(screen, (226, 73, 73), (SLIDE.left + 10, slide_y),
+                                 (SLIDE.right - 10, slide_y), 4)
         elif not inside:
             screen.fill((157, 215, 119))
             for gx, gy in [(65, 90), (240, 145), (430, 75), (120, 570), (380, 600),
@@ -680,13 +702,16 @@ def main() -> None:
                           and not using_potty and not eating and not stair_transition
                           and not diving and not turned)
         if caught_fly is not None and not menu:
-            if inside or not tongue_allowed:
+            if (inside and light_on) or not tongue_allowed:
                 caught_fly = None
             else:
                 catch_time = max(0.0, catch_time - dt)
                 if not catch_time:
                     caught_fly = None
-                    if underwater:
+                    if inside:
+                        fireflies_eaten += 1
+                        firefly_respawn = 3.0
+                    elif underwater:
                         worms_eaten += 1
                         lake_worm_respawn = 3.0
                     else:
@@ -698,14 +723,17 @@ def main() -> None:
                    130 + 50 * math.sin(fly_clock * 1.7))
         lake_worm_pos = (410 + 130 * math.sin(fly_clock * 0.7),
                          350 + 85 * math.sin(fly_clock * 1.1))
+        firefly_pos = (490 + 150 * math.sin(fly_clock * 0.8),
+                       340 + 120 * math.sin(fly_clock * 1.2))
         tongue_visible = tongue_allowed and (caught_fly is not None or math.hypot(tongue_x, tongue_y) > 0)
         if not menu:
             if tongue_visible and not tongue_was_active and caught_fly is None:
                 play("tongue")
             tongue_was_active = tongue_visible
-        prey_available = not lake_worm_respawn if underwater else not fly_respawn
-        prey_pos = lake_worm_pos if underwater else fly_pos
-        if not menu and not inside and prey_available and caught_fly is None and tongue_visible:
+        prey_available = (not firefly_respawn and not light_on if inside else
+                          not lake_worm_respawn if underwater else not fly_respawn)
+        prey_pos = firefly_pos if inside else lake_worm_pos if underwater else fly_pos
+        if not menu and prey_available and caught_fly is None and tongue_visible:
             tongue_end = (fx + tongue_x * 120, fy + tongue_y * 120)
             if tongue_hits_fly((fx, fy), tongue_end, prey_pos):
                 caught_fly = prey_pos
@@ -723,14 +751,14 @@ def main() -> None:
                     stroke = math.sin(elapsed * 7 + (0 if side == 1 else math.pi))
                     hand = (fx + side * (45 + int(7 * stroke)), fy - 2 + int(9 * stroke))
                     foot = (fx + side * (32 + int(6 * stroke)), fy + 28 + int(7 * stroke))
-                    if ("left_hand" if side == -1 else "right_hand") not in effects:
+                    if not slide_time and ("left_hand" if side == -1 else "right_hand") not in effects:
                         pygame.draw.line(screen, frog_color, (fx + side * 23, fy + 5), hand, 10)
                         pygame.draw.circle(screen, frog_color, hand, 7)
                     pygame.draw.line(screen, frog_color, (fx + side * 18, fy + 20), foot, 11)
                     pygame.draw.ellipse(screen, frog_color, (foot[0] - 10, foot[1] - 5, 20, 11))
             pygame.draw.ellipse(screen, frog_color, (fx - size, fy - 29, size * 2, 60))
             for side, name in ((-1, "left_hand"), (1, "right_hand")):
-                if name in effects or jumping:
+                if name in effects or jumping or slide_time:
                     start = (fx + side * 28, fy + 8)
                     end = (fx + side * 48, fy - 25)
                     pygame.draw.line(screen, frog_color, start, end, 12)
@@ -832,6 +860,27 @@ def main() -> None:
                 pygame.draw.circle(screen, (255, 225, 105), (splash_x, splash_y), 2)
             pygame.draw.arc(screen, (202, 229, 157), (end[0] - 15, end[1] - 3, 30, 12), 3.2, 6.1, 2)
 
+        if inside and not light_on:
+            darkness = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            darkness.fill((12, 24, 40, 165))
+            screen.blit(darkness, (0, 0))
+        if inside:
+            switch_rect = pygame.Rect(LIGHT_SWITCH[0] - 12, LIGHT_SWITCH[1] - 18, 24, 36)
+            pygame.draw.rect(screen, (226, 223, 199), switch_rect, border_radius=5)
+            pygame.draw.rect(screen, (107, 115, 104), (LIGHT_SWITCH[0] - 4,
+                             LIGHT_SWITCH[1] - 10 if light_on else LIGHT_SWITCH[1], 8, 10),
+                             border_radius=2)
+        if inside and not light_on and (caught_fly is not None or not firefly_respawn):
+            firefly_x, firefly_y = end if caught_fly is not None and tongue_visible else map(int, firefly_pos)
+            glow = pygame.Surface((66, 66), pygame.SRCALPHA)
+            pygame.draw.circle(glow, (255, 232, 102, 35), (33, 33), 30)
+            pygame.draw.circle(glow, (255, 235, 122, 65), (33, 33), 18)
+            screen.blit(glow, (firefly_x - 33, firefly_y - 33))
+            pygame.draw.ellipse(screen, (219, 237, 223), (firefly_x - 10, firefly_y - 9, 9, 7))
+            pygame.draw.ellipse(screen, (219, 237, 223), (firefly_x + 1, firefly_y - 9, 9, 7))
+            pygame.draw.circle(screen, (255, 233, 108), (firefly_x, firefly_y), 6)
+            pygame.draw.circle(screen, (80, 77, 50), (firefly_x, firefly_y - 3), 3)
+
         # A mosca voa acima do sapo e permanece visível quando seus caminhos se cruzam.
         if not inside and not underwater and (caught_fly is not None or not fly_respawn):
             fly_x, fly_y = end if caught_fly is not None and tongue_visible else map(int, fly_pos)
@@ -858,10 +907,13 @@ def main() -> None:
                 by = int((i * 93 + portal_transition * 280) % HEIGHT)
                 pygame.draw.circle(screen, (217, 248, 250), (bx, by), radius, 2)
 
-        counter = small.render(f"Moscas: {flies_eaten}", True, (45, 90, 58))
+        counter_color = (235, 230, 165) if inside and not light_on else (45, 90, 58)
+        counter = small.render(f"Moscas: {flies_eaten}", True, counter_color)
         screen.blit(counter, (20, 18))
-        worm_counter = small.render(f"Minhocas: {worms_eaten}", True, (45, 90, 58))
+        worm_counter = small.render(f"Minhocas: {worms_eaten}", True, counter_color)
         screen.blit(worm_counter, (20, 43))
+        firefly_counter = small.render(f"Vagalumes: {fireflies_eaten}", True, counter_color)
+        screen.blit(firefly_counter, (20, 68))
 
         if menu:
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
