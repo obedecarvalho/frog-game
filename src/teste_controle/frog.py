@@ -6,8 +6,6 @@ from array import array
 
 import pygame
 
-from .game import axis, filtered
-
 WIDTH, HEIGHT = 1000, 700
 POND = pygame.Rect(580, 210, 340, 300)
 HOUSE = pygame.Rect(260, 44, 120, 75)
@@ -28,7 +26,18 @@ SLIDE = pygame.Rect(720, 145, 120, 409)
 SLIDE_START = (SLIDE.centerx, SLIDE.top + 15)
 SLIDE_END = (SLIDE.centerx, SLIDE.bottom - 15)
 LIGHT_SWITCH = (500, 100)
+DEADZONE = 0.18
 
+def axis(joystick: pygame.joystick.Joystick, index: int) -> float:
+    return joystick.get_axis(index) if index < joystick.get_numaxes() else 0.0
+
+
+def filtered(x: float, y: float) -> tuple[float, float]:
+    magnitude = math.hypot(x, y)
+    if magnitude <= DEADZONE:
+        return 0.0, 0.0
+    scale = min(1.0, (magnitude - DEADZONE) / (1 - DEADZONE)) / magnitude
+    return x * scale, y * scale
 
 def tongue_hits_fly(start: tuple[float, float], end: tuple[float, float],
                     fly: tuple[float, float]) -> bool:
@@ -935,3 +944,6 @@ def main() -> None:
                 screen.blit(image, image.get_rect(center=rect.center))
         pygame.display.flip()
     pygame.quit()
+
+if __name__ == "__main__":
+    main()
