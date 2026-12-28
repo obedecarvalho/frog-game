@@ -1,6 +1,5 @@
-# musica
-* adicionar musica de fundo
-* adicionar musica para acoes
+# menu
+* quantidades de moscas na tela
 
 # interações do jogo
 * modo "time atack"

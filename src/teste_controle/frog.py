@@ -99,6 +99,24 @@ def make_sound(frequency: int, duration: float, descending: bool = False) -> pyg
     return pygame.mixer.Sound(buffer=samples)
 
 
+def make_theme(notes: tuple[int, ...], beat: float = 0.16) -> pygame.mixer.Sound | None:
+    """Cria uma pequena melodia suave, sem depender de arquivos externos."""
+    if not pygame.mixer.get_init():
+        return None
+    rate, _, channels = pygame.mixer.get_init()
+    samples = array("h")
+    count = int(rate * beat)
+    for frequency in notes:
+        for i in range(count):
+            t = i / rate
+            envelope = min(1.0, i / (rate * 0.015)) * (1 - i / count) ** 1.4
+            value = int(2400 * envelope * (
+                math.sin(2 * math.pi * frequency * t)
+                + 0.25 * math.sin(4 * math.pi * frequency * t)))
+            samples.extend([value] * channels)
+    return pygame.mixer.Sound(buffer=samples)
+
+
 def main() -> None:
     pygame.init()
     pygame.joystick.init()
@@ -119,13 +137,55 @@ def main() -> None:
         "left_hand": make_sound(430, 0.12),
         "right_hand": make_sound(490, 0.12),
     }
+    themes = {
+        "bubble": make_theme((523, 659, 784, 1047)),
+        "eyes": make_theme((659, 784, 988)),
+        "mouth": make_theme((392, 494, 587)),
+        "fart": make_theme((392, 330, 262), 0.19),
+        "color": make_theme((523, 659, 784, 659, 1047)),
+        "turn": make_theme((392, 494, 587, 784)),
+        "dive": make_theme((784, 659, 523, 392), 0.2),
+        "left_hand": make_theme((440, 554, 659)),
+        "right_hand": make_theme((494, 622, 740)),
+        "jump": make_theme((392, 523, 784)),
+        # Canção de ninar descendente; notas repetidas deixam o embalo calmo.
+        "sleeping": make_theme((392, 392, 330, 330, 294, 294, 262, 262), 0.38),
+        # Gotas saltitantes sobem e descem durante o banho.
+        "showering": make_theme((784, 988, 880, 1175, 988, 784, 880, 1047), 0.18),
+        # Alternância ritmada sugere o movimento de escovar.
+        "brushing": make_theme((523, 659, 523, 659, 587, 698, 587, 784), 0.15),
+        # Uma sequência leve e brincalhona acompanha a ida ao penico.
+        "using_potty": make_theme((392, 494, 440, 349, 392, 523, 494, 392), 0.21),
+        # Pequenas notas repetidas lembram mastigadas, seguidas de satisfação.
+        "eating": make_theme((523, 523, 659, 659, 587, 587, 784, 1047), 0.19),
+        "stairs": make_theme((330, 392, 494, 659), 0.18),
+        "fly": make_theme((659, 784, 988, 1047), 0.14),
+        "tongue": make_theme((440, 659, 880), 0.09),
+    }
+    background = make_theme((262, 330, 392, 330, 294, 349, 440, 349,
+                             330, 392, 494, 392, 294, 349, 392, 330), 0.42)
+    background_channel = None
+    if pygame.mixer.get_init() and background:
+        pygame.mixer.set_reserved(1)
+        background_channel = pygame.mixer.Channel(0)
+        background_channel.set_volume(0.18)
+        background_channel.play(background, loops=-1)
     sound_on = True
+    background_on = True
     action_speeds = [("Rápida", 3.0), ("Normal", 5.0), ("Lenta", 10.0)]
     speed_index = 1
 
     def play(name: str) -> None:
-        if sound_on and sounds[name]:
-            sounds[name].play()
+        sound = themes.get(name) or sounds.get(name)
+        if sound_on and sound:
+            sound.play()
+
+    def update_sound_setting() -> None:
+        if background_channel:
+            background_channel.set_volume(0.18 if sound_on and background_on else 0.0)
+        if not sound_on and pygame.mixer.get_init():
+            for channel in range(1, pygame.mixer.get_num_channels()):
+                pygame.mixer.Channel(channel).stop()
 
     joystick = None
     x, y = 320.0, 390.0
@@ -163,6 +223,8 @@ def main() -> None:
     fly_respawn = 0.0
     caught_fly: tuple[float, float] | None = None
     catch_time = 0.0
+    previous_activity = None
+    tongue_was_active = False
     running = True
 
     def action(name: str) -> None:
@@ -210,15 +272,19 @@ def main() -> None:
                     menu = not menu
                 elif menu:
                     if event.key in (pygame.K_UP, pygame.K_w):
-                        menu_choice = (menu_choice - 1) % 5
+                        menu_choice = (menu_choice - 1) % 6
                     elif event.key in (pygame.K_DOWN, pygame.K_s):
-                        menu_choice = (menu_choice + 1) % 5
+                        menu_choice = (menu_choice + 1) % 6
                     elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
                         if menu_choice == 0:
                             menu = False
                         elif menu_choice == 1:
                             sound_on = not sound_on
+                            update_sound_setting()
                         elif menu_choice == 2:
+                            background_on = not background_on
+                            update_sound_setting()
+                        elif menu_choice == 3:
                             house_enabled = not house_enabled
                             if not house_enabled and inside:
                                 inside, upstairs = False, False
@@ -226,7 +292,7 @@ def main() -> None:
                                 sleeping = showering = brushing = eating = using_potty = stair_transition = 0.0
                                 effects.clear()
                                 bubbles.clear()
-                        elif menu_choice == 3:
+                        elif menu_choice == 4:
                             speed_index = (speed_index + 1) % len(action_speeds)
                         else:
                             running = False
@@ -242,7 +308,11 @@ def main() -> None:
                         menu = False
                     elif menu_choice == 1:
                         sound_on = not sound_on
+                        update_sound_setting()
                     elif menu_choice == 2:
+                        background_on = not background_on
+                        update_sound_setting()
+                    elif menu_choice == 3:
                         house_enabled = not house_enabled
                         if not house_enabled and inside:
                             inside, upstairs = False, False
@@ -250,7 +320,7 @@ def main() -> None:
                             sleeping = showering = brushing = eating = using_potty = stair_transition = 0.0
                             effects.clear()
                             bubbles.clear()
-                    elif menu_choice == 3:
+                    elif menu_choice == 4:
                         speed_index = (speed_index + 1) % len(action_speeds)
                     else:
                         running = False
@@ -259,7 +329,7 @@ def main() -> None:
                         effects.pop("left_hand", None)
                         effects.pop("right_hand", None)
                         effects["jump"] = 0.8
-                        play("hop")
+                        play("jump")
                     else:
                         action(actions[event.button])
         if joystick is None and pygame.joystick.get_count():
@@ -290,7 +360,7 @@ def main() -> None:
             if abs(menu_dy) < 0.3:
                 menu_move_ready = True
             elif menu_move_ready:
-                menu_choice = (menu_choice + (1 if menu_dy > 0 else -1)) % 5
+                menu_choice = (menu_choice + (1 if menu_dy > 0 else -1)) % 6
                 menu_move_ready = False
         else:
             fly_clock += dt
@@ -421,6 +491,14 @@ def main() -> None:
                 bubble[1] -= 45 * dt
             bubbles = [b for b in bubbles if b[1] > -25]
 
+        activity = ("sleeping" if sleeping else "showering" if showering else
+                    "brushing" if brushing else "using_potty" if using_potty else
+                    "eating" if eating else "stairs" if stair_transition else None)
+        if not menu:
+            if activity and activity != previous_activity:
+                play(activity)
+            previous_activity = activity
+
         if not inside:
             screen.fill((157, 215, 119))
             for gx, gy in [(65, 90), (240, 145), (430, 75), (120, 570), (380, 600),
@@ -520,10 +598,14 @@ def main() -> None:
                     flies_eaten += 1
                     fly_respawn = 3.0
                     effects["mouth"] = 0.8
-                    play("mouth")
+                    play("fly")
         fly_pos = (490 + 165 * math.sin(fly_clock * 0.9),
                    130 + 50 * math.sin(fly_clock * 1.7))
         tongue_visible = tongue_allowed and (caught_fly is not None or math.hypot(tongue_x, tongue_y) > 0)
+        if not menu:
+            if tongue_visible and not tongue_was_active and caught_fly is None:
+                play("tongue")
+            tongue_was_active = tongue_visible
         if not menu and not inside and not fly_respawn and caught_fly is None and tongue_visible:
             tongue_end = (fx + tongue_x * 120, fy + tongue_y * 120)
             if tongue_hits_fly((fx, fy), tongue_end, fly_pos):
@@ -655,10 +737,11 @@ def main() -> None:
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             overlay.fill((30, 50, 35, 145))
             screen.blit(overlay, (0, 0))
-            pygame.draw.rect(screen, (255, 252, 227), (290, 130, 420, 440), border_radius=24)
+            pygame.draw.rect(screen, (255, 252, 227), (290, 130, 420, 480), border_radius=24)
             heading = font.render("Menu", True, (45, 90, 58))
             screen.blit(heading, heading.get_rect(center=(500, 220)))
             options = ["Continuar", f"Sons: {'ligados' if sound_on else 'desligados'}",
+                       f"Música de fundo: {'ligada' if background_on else 'desligada'}",
                        f"Casa: {'habilitada' if house_enabled else 'desabilitada'}",
                        f"Ações: {action_speeds[speed_index][0]} ({int(action_speeds[speed_index][1])} s)",
                        "Sair do jogo"]

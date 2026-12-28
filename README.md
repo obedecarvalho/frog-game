@@ -27,6 +27,11 @@ ou Start abrem o menu para adultos. No menu, use o direcional e o botão
 Em **Ações**, escolha a duração das atividades: rápida (3 segundos), normal
 (5 segundos) ou lenta (10 segundos). A mudança vale para a próxima atividade;
 os gestos curtos e a escada mantêm sua duração.
+Uma música suave toca continuamente ao fundo, e cada gesto e atividade tem um
+pequeno tema musical. A opção **Sons** do menu liga ou desliga as músicas e os
+efeitos sonoros.
+Para silenciar apenas a música ambiente, use **Música de fundo** no menu;
+os temas das ações e os efeitos continuam ativos.
 
 Toque a mosca com a língua para puxá-la até a boca. O contador mostra quantas
 foram ingeridas, e outra mosca aparece após três segundos.
