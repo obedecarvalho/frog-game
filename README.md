@@ -10,13 +10,14 @@ uv run jogo-sapo
 ```
 
 Use o analógico esquerdo ou direcional para mover e o analógico direito para
-mostrar e direcionar a língua. Os botões 0 a 7 fazem ações divertidas; Home,
-Select ou Start abrem o menu para adultos. No menu, use o direcional e o botão
+mostrar e direcionar a língua. Os botões 0 a 7 fazem ações divertidas; Select
+ou Start abrem o menu para adultos. No menu, use o direcional e o botão
 2 (X) para escolher.
 
 L2 (botão 6) levanta a mão esquerda e R2 (botão 7) levanta a mão direita.
-R1 (botão 5) muda a cor da língua.
-Arregalar os olhos e inchar são movimentos repetidos três vezes.
+Pressione os dois juntos para o sapo pular no lugar com braços e pernas abertos.
+X (botão 2) abre a boca. R1 (botão 5) faz o sapo virar de costas na grama
+ou mergulhar na água. O sapo incha e desincha continuamente.
 
 No teclado, use WASD ou setas para mover, teclas 1 a 8 para as ações e Esc para
 abrir o menu. No menu, use as setas e Enter.

@@ -11,7 +11,6 @@ from .game import axis, filtered
 WIDTH, HEIGHT = 1000, 700
 POND = pygame.Rect(580, 210, 340, 300)
 FROG_COLORS = [(89, 194, 90), (246, 190, 78), (128, 173, 237), (225, 135, 187)]
-TONGUE_COLORS = [(239, 110, 133), (180, 112, 225), (245, 163, 77), (90, 189, 220)]
 
 
 def in_pond(x: float, y: float) -> bool:
@@ -45,7 +44,9 @@ def main() -> None:
         "hop": make_sound(350, 0.09, True),
         "bubble": make_sound(650, 0.14),
         "eyes": make_sound(530, 0.13),
-        "puff": make_sound(220, 0.2),
+        "mouth": make_sound(220, 0.2),
+        "turn": make_sound(300, 0.2, True),
+        "dive": make_sound(300, 0.2, True),
         "fart": make_sound(100, 0.3, True),
         "color": make_sound(760, 0.15),
         "left_hand": make_sound(430, 0.12),
@@ -61,7 +62,6 @@ def main() -> None:
     x, y = 320.0, 390.0
     facing = (1.0, 0.0)
     color = 0
-    tongue_color = 0
     bubbles: list[list[float]] = []
     effects: dict[str, float] = {}
     hop_phase = 0.0
@@ -70,27 +70,32 @@ def main() -> None:
     menu = False
     menu_choice = 0
     menu_move_ready = True
+    held_triggers: set[int] = set()
     running = True
 
     def action(name: str) -> None:
-        nonlocal color, tongue_color
-        effects[name] = 0.8
+        nonlocal color
+        if name == "turn" and in_pond(x, y):
+            name = "dive"
+        if name == "dive":
+            effects.pop("turn", None)
+        elif name == "turn":
+            effects.pop("dive", None)
+        effects[name] = 1.2 if name in ("turn", "dive") else 0.8
         if name == "bubble":
             for _ in range(3):
                 bubbles.append([x + random.uniform(-20, 20), y - 25,
                                 random.uniform(9, 17), random.uniform(-18, 18)])
         elif name == "color":
             color = (color + 1) % len(FROG_COLORS)
-        elif name == "tongue_color":
-            tongue_color = (tongue_color + 1) % len(TONGUE_COLORS)
-        play("color" if name == "tongue_color" else name)
+        play(name)
 
-    actions = {0: "bubble", 1: "eyes", 2: "puff", 3: "fart",
-               4: "color", 5: "tongue_color", 6: "left_hand", 7: "right_hand"}
-    key_actions = {pygame.K_1: "bubble", pygame.K_2: "eyes", pygame.K_3: "puff",
+    actions = {0: "bubble", 1: "eyes", 2: "mouth", 3: "fart",
+               4: "color", 5: "turn", 6: "left_hand", 7: "right_hand"}
+    key_actions = {pygame.K_1: "bubble", pygame.K_2: "eyes", pygame.K_3: "mouth",
                    pygame.K_4: "fart", pygame.K_5: "color",
                    pygame.K_6: "left_hand", pygame.K_7: "right_hand",
-                   pygame.K_8: "tongue_color"}
+                   pygame.K_8: "turn"}
 
     while running:
         dt = min(clock.tick(60) / 1000, 0.05)
@@ -105,6 +110,9 @@ def main() -> None:
                 if event.instance_id == joystick.get_instance_id():
                     joystick.quit()
                     joystick = None
+                    held_triggers.clear()
+            elif event.type == pygame.JOYBUTTONUP and joystick is not None and event.instance_id == joystick.get_instance_id():
+                held_triggers.discard(event.button)
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     menu = not menu
@@ -123,7 +131,9 @@ def main() -> None:
                 elif event.key in key_actions:
                     action(key_actions[event.key])
             elif event.type == pygame.JOYBUTTONDOWN and joystick is not None and event.instance_id == joystick.get_instance_id():
-                if event.button in (8, 9, 12):
+                if event.button in (6, 7):
+                    held_triggers.add(event.button)
+                if event.button in (8, 9):
                     menu = not menu
                 elif menu and event.button == 2:
                     if menu_choice == 0:
@@ -133,7 +143,13 @@ def main() -> None:
                     else:
                         running = False
                 elif not menu and event.button in actions:
-                    action(actions[event.button])
+                    if event.button in (6, 7) and {6, 7}.issubset(held_triggers):
+                        effects.pop("left_hand", None)
+                        effects.pop("right_hand", None)
+                        effects["jump"] = 0.8
+                        play("hop")
+                    else:
+                        action(actions[event.button])
         if joystick is None and pygame.joystick.get_count():
             joystick = pygame.joystick.Joystick(0)
             joystick.init()
@@ -164,13 +180,17 @@ def main() -> None:
                 menu_move_ready = False
         else:
             magnitude = math.hypot(dx, dy)
+            if "jump" in effects:
+                dx, dy, magnitude = 0.0, 0.0, 0.0
             if magnitude > 1:
                 dx, dy = dx / magnitude, dy / magnitude
             swimming = in_pond(x, y)
             if magnitude > 0:
                 facing = (dx / math.hypot(dx, dy), dy / math.hypot(dx, dy))
-                x = max(45, min(WIDTH - 45, x + dx * (135 if swimming else 180) * dt))
-                y = max(45, min(HEIGHT - 45, y + dy * (135 if swimming else 180) * dt))
+                next_x = max(45, min(WIDTH - 45, x + dx * (135 if swimming else 180) * dt))
+                next_y = max(45, min(HEIGHT - 45, y + dy * (135 if swimming else 180) * dt))
+                if "dive" not in effects or in_pond(next_x, next_y):
+                    x, y = next_x, next_y
                 hop_phase += dt * 10
                 hop_sound_timer -= dt
                 if hop_sound_timer <= 0 and not swimming:
@@ -199,38 +219,58 @@ def main() -> None:
         pygame.draw.arc(screen, (190, 236, 242), (650, 275, 90, 35), 0.3, 2.7, 3)
         pygame.draw.arc(screen, (190, 236, 242), (785, 410, 70, 25), 0.3, 2.7, 3)
         swimming = in_pond(x, y)
-        jump = 0 if swimming else abs(math.sin(hop_phase)) * 18
+        jumping = "jump" in effects
+        jump = (math.sin((0.8 - effects["jump"]) / 0.8 * math.pi) * 85
+                if jumping else 0 if swimming else abs(math.sin(hop_phase)) * 18)
         fx, fy = int(x), int(y - jump)
         frog_color = FROG_COLORS[color]
-        pulse_puff = abs(math.sin((0.8 - effects["puff"]) / 0.8 * math.pi * 3)) if "puff" in effects else 0
+        pulse_puff = (1 + math.sin(elapsed * 4)) / 2
         pulse_eyes = abs(math.sin((0.8 - effects["eyes"]) / 0.8 * math.pi * 3)) if "eyes" in effects else 0
-        if swimming:
+        diving = "dive" in effects and not jumping
+        turned = "turn" in effects
+        if swimming and not diving and not jumping:
             pygame.draw.ellipse(screen, (191, 238, 244), (fx - 47, fy + 8, 94, 22), 3)
-        else:
+        elif not diving:
             pygame.draw.ellipse(screen, (107, 172, 88), (int(x) - 37, int(y) + 24, 74, 15))
             pygame.draw.ellipse(screen, frog_color, (fx - 47, fy + 10, 35, 22))
             pygame.draw.ellipse(screen, frog_color, (fx + 12, fy + 10, 35, 22))
-        size = int(35 + 8 * pulse_puff)
-        pygame.draw.ellipse(screen, frog_color, (fx - size, fy - 29, size * 2, 60))
-        for side, name in ((-1, "left_hand"), (1, "right_hand")):
-            if name in effects:
-                start = (fx + side * 28, fy + 8)
-                end = (fx + side * 48, fy - 25)
-                pygame.draw.line(screen, frog_color, start, end, 12)
-                pygame.draw.circle(screen, frog_color, end, 8)
-        eye_size = int(11 + 5 * pulse_eyes)
-        for ex in (-20, 20):
-            pygame.draw.circle(screen, frog_color, (fx + ex, fy - 26), eye_size + 4)
-            pygame.draw.circle(screen, (255, 255, 239), (fx + ex, fy - 27), eye_size)
-            pygame.draw.circle(screen, (38, 53, 39), (fx + ex + int(facing[0] * 3), fy - 27 + int(facing[1] * 3)), 4)
-        pygame.draw.arc(screen, (45, 100, 49), (fx - 14, fy - 10, 28, 19), 3.3, 6.1, 2)
-        if swimming:
+        if not diving:
+            size = int(35 + 8 * pulse_puff)
+            pygame.draw.ellipse(screen, frog_color, (fx - size, fy - 29, size * 2, 60))
+            for side, name in ((-1, "left_hand"), (1, "right_hand")):
+                if name in effects or jumping:
+                    start = (fx + side * 28, fy + 8)
+                    end = (fx + side * 48, fy - 25)
+                    pygame.draw.line(screen, frog_color, start, end, 12)
+                    pygame.draw.circle(screen, frog_color, end, 8)
+                if jumping:
+                    pygame.draw.line(screen, frog_color, (fx + side * 20, fy + 19),
+                                     (fx + side * 48, fy + 43), 12)
+                    pygame.draw.circle(screen, frog_color, (fx + side * 48, fy + 43), 8)
+            eye_size = int(11 + 5 * pulse_eyes)
+            for ex in (-20, 20):
+                pygame.draw.circle(screen, frog_color, (fx + ex, fy - 26), eye_size + 4)
+                if not turned:
+                    pygame.draw.circle(screen, (255, 255, 239), (fx + ex, fy - 27), eye_size)
+                    pygame.draw.circle(screen, (38, 53, 39), (fx + ex + int(facing[0] * 3), fy - 27 + int(facing[1] * 3)), 4)
+            if not turned:
+                tongue_visible = not menu and math.hypot(tongue_x, tongue_y) > 0
+                if "mouth" in effects or tongue_visible:
+                    opening = (1.0 if tongue_visible else
+                               abs(math.sin((0.8 - effects["mouth"]) / 0.8 * math.pi * 3)))
+                    pygame.draw.ellipse(screen, (105, 43, 49), (fx - 19, fy - 8, 38, max(2, int(30 * opening))))
+                else:
+                    pygame.draw.arc(screen, (45, 100, 49), (fx - 14, fy - 10, 28, 19), 3.3, 6.1, 2)
+        else:
+            for i in range(4):
+                pygame.draw.circle(screen, (225, 250, 250), (fx - 20 + i * 13, fy + int(5 * math.sin(elapsed * 5 + i))), 3 + i % 2, 2)
+        if swimming and not diving and not jumping:
             pygame.draw.arc(screen, (191, 238, 244), (fx - 48, fy + 4, 96, 28), 3.15, 6.2, 3)
-        if not menu and math.hypot(tongue_x, tongue_y) > 0:
+        if not menu and not diving and not turned and math.hypot(tongue_x, tongue_y) > 0:
             end = (int(fx + tongue_x * 120), int(fy + tongue_y * 120))
-            pygame.draw.line(screen, TONGUE_COLORS[tongue_color], (fx, fy), end, 9)
-            pygame.draw.circle(screen, TONGUE_COLORS[tongue_color], end, 6)
-        if "fart" in effects:
+            pygame.draw.line(screen, (239, 110, 133), (fx, fy), end, 9)
+            pygame.draw.circle(screen, (239, 110, 133), end, 6)
+        if "fart" in effects and not diving:
             for i in range(3):
                 pygame.draw.circle(screen, (219, 235, 185), (fx - 45 - i * 15, fy + 10 - i * 5), 7 + i * 2)
         for bx, by, radius, _ in bubbles:
