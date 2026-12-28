@@ -8,8 +8,10 @@ para entrar; por dentro, volte pela porta para sair. Os móveis e paredes são
 obstáculos, mas o sapo pode deslizar ao longo deles. Dentro da casa há também
 uma banheira: entre nela para nadar e use R1 para mergulhar, como no lago.
 Ao chegar à cama, o sapo dorme por cinco segundos; ao chegar à mesa, come a
-minhoca do prato, que reaparece cinco segundos depois. Ao entrar no chuveiro,
-fecha os olhos e toma banho por cinco segundos, segurando uma escova.
+minhoca do prato, que reaparece cinco segundos depois. A escada leva a outro
+andar, onde fica o chuveiro: ao entrar nele, o sapo fecha os olhos e toma banho
+por cinco segundos, segurando uma escova. Use a escada novamente para voltar.
+No mesmo andar, aproxime-se da pia para o sapo escovar os dentes.
 
 Execute com:
 
