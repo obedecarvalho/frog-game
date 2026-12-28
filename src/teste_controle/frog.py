@@ -16,8 +16,9 @@ BED = pygame.Rect(130, 110, 150, 200)
 TABLE = pygame.Rect(710, 140, 150, 100)
 BATHTUB = pygame.Rect(130, 405, 200, 150)
 STAIRS = pygame.Rect(680, 385, 200, 155)
-SHOWER = pygame.Rect(680, 140, 200, 155)
+SHOWER = pygame.Rect(130, 385, 200, 155)
 SINK = pygame.Rect(140, 150, 180, 120)
+POTTY = pygame.Rect(720, 155, 120, 100)
 FURNITURE = (BED, TABLE, STAIRS)
 FROG_RADIUS = 27
 FROG_COLORS = [(89, 194, 90), (246, 190, 78), (128, 173, 237), (225, 135, 187)]
@@ -62,7 +63,7 @@ def can_stand(x: float, y: float, inside: bool, upstairs: bool = False) -> bool:
         if not (ROOM.left + FROG_RADIUS <= x <= ROOM.right - FROG_RADIUS
                 and ROOM.top + FROG_RADIUS <= y <= ROOM.bottom - FROG_RADIUS):
             return False
-        obstacles = (SHOWER, SINK, STAIRS) if upstairs else FURNITURE
+        obstacles = (SHOWER, SINK, POTTY, STAIRS) if upstairs else FURNITURE
     else:
         if touches_roof(x, y):
             return False
@@ -136,6 +137,8 @@ def main() -> None:
     shower_cooldown = 0.0
     brushing = 0.0
     sink_cooldown = 0.0
+    using_potty = 0.0
+    potty_cooldown = 0.0
     eating = 0.0
     worm_wait = 0.0
     table_cooldown = 0.0
@@ -196,7 +199,7 @@ def main() -> None:
                             sound_on = not sound_on
                         else:
                             running = False
-                elif not sleeping and not showering and not brushing and not eating and not stair_transition and event.key in key_actions:
+                elif not sleeping and not showering and not brushing and not using_potty and not eating and not stair_transition and event.key in key_actions:
                     action(key_actions[event.key])
             elif event.type == pygame.JOYBUTTONDOWN and joystick is not None and event.instance_id == joystick.get_instance_id():
                 if event.button in (6, 7):
@@ -210,7 +213,7 @@ def main() -> None:
                         sound_on = not sound_on
                     else:
                         running = False
-                elif not menu and not sleeping and not showering and not brushing and not eating and not stair_transition and event.button in actions:
+                elif not menu and not sleeping and not showering and not brushing and not using_potty and not eating and not stair_transition and event.button in actions:
                     if event.button in (6, 7) and {6, 7}.issubset(held_triggers):
                         effects.pop("left_hand", None)
                         effects.pop("right_hand", None)
@@ -261,6 +264,7 @@ def main() -> None:
             bed_cooldown = max(0.0, bed_cooldown - dt)
             shower_cooldown = max(0.0, shower_cooldown - dt)
             sink_cooldown = max(0.0, sink_cooldown - dt)
+            potty_cooldown = max(0.0, potty_cooldown - dt)
             table_cooldown = max(0.0, table_cooldown - dt)
             stairs_cooldown = max(0.0, stairs_cooldown - dt)
             if inside and not STAIRS.inflate((FROG_RADIUS + 20) * 2, (FROG_RADIUS + 20) * 2).collidepoint(x, y):
@@ -281,6 +285,11 @@ def main() -> None:
                 if not brushing:
                     x, y = float(SINK.centerx), float(SINK.bottom + FROG_RADIUS + 25)
                     sink_cooldown = 1.0
+            if using_potty:
+                using_potty = max(0.0, using_potty - dt)
+                if not using_potty:
+                    x, y = float(POTTY.centerx), float(POTTY.bottom + FROG_RADIUS + 25)
+                    potty_cooldown = 1.0
             if eating:
                 eating = max(0.0, eating - dt)
                 if not eating:
@@ -288,7 +297,7 @@ def main() -> None:
                     x, y = float(TABLE.centerx), float(TABLE.bottom + FROG_RADIUS + 30)
                     table_cooldown = 1.0
             magnitude = math.hypot(dx, dy)
-            if "jump" in effects or sleeping or showering or brushing or eating or transitioning:
+            if "jump" in effects or sleeping or showering or brushing or using_potty or eating or transitioning:
                 dx, dy, magnitude = 0.0, 0.0, 0.0
             if magnitude > 1:
                 dx, dy = dx / magnitude, dy / magnitude
@@ -319,6 +328,11 @@ def main() -> None:
                 elif inside and upstairs and not sink_cooldown and SINK.inflate(FROG_RADIUS * 2, FROG_RADIUS * 2).collidepoint(next_x, next_y):
                     brushing = 5.0
                     x, y = float(SINK.centerx), float(SINK.bottom + FROG_RADIUS + 3)
+                    effects.clear()
+                    hop_phase = 0
+                elif inside and upstairs and not potty_cooldown and POTTY.inflate(FROG_RADIUS * 2, FROG_RADIUS * 2).collidepoint(next_x, next_y):
+                    using_potty = 5.0
+                    x, y = float(POTTY.centerx), float(POTTY.bottom + FROG_RADIUS + 3)
                     effects.clear()
                     hop_phase = 0
                 elif inside and not upstairs and not table_cooldown and not worm_wait and TABLE.inflate(FROG_RADIUS * 2, FROG_RADIUS * 2).collidepoint(next_x, next_y):
@@ -413,6 +427,9 @@ def main() -> None:
                 pygame.draw.rect(screen, (141, 92, 60), (450, ROOM.bottom - 12, 100, 12))
                 pygame.draw.rect(screen, (205, 159, 102), (460, ROOM.bottom - 6, 80, 6))
             else:
+                pygame.draw.ellipse(screen, (83, 166, 90), POTTY)
+                pygame.draw.ellipse(screen, (139, 211, 124), POTTY.inflate(-12, -12))
+                pygame.draw.ellipse(screen, (74, 142, 78), POTTY.inflate(-42, -37))
                 pygame.draw.rect(screen, (210, 190, 155), SINK, border_radius=10)
                 pygame.draw.ellipse(screen, (249, 250, 235), SINK.inflate(-18, -22))
                 pygame.draw.ellipse(screen, (207, 229, 226), SINK.inflate(-38, -38))
@@ -473,7 +490,7 @@ def main() -> None:
                     pygame.draw.circle(screen, (255, 255, 239), (fx + ex, fy - 27), eye_size)
                     pygame.draw.circle(screen, (38, 53, 39), (fx + ex + int(facing[0] * 3), fy - 27 + int(facing[1] * 3)), 4)
             if not turned and not sleeping and not showering:
-                tongue_visible = not menu and not stair_transition and not brushing and math.hypot(tongue_x, tongue_y) > 0
+                tongue_visible = not menu and not stair_transition and not brushing and not using_potty and math.hypot(tongue_x, tongue_y) > 0
                 if "mouth" in effects or tongue_visible or eating or brushing:
                     opening = (1.0 if brushing else (0.3 + 0.7 * abs(math.sin(elapsed * 8))) if eating else 1.0 if tongue_visible else
                                abs(math.sin((0.8 - effects["mouth"]) / 0.8 * math.pi * 3)))
@@ -489,7 +506,7 @@ def main() -> None:
                 pygame.draw.circle(screen, (225, 250, 250), (fx - 20 + i * 13, fy + int(5 * math.sin(elapsed * 5 + i))), 3 + i % 2, 2)
         if swimming and not diving and not jumping:
             pygame.draw.arc(screen, (191, 238, 244), (fx - 48, fy + 4, 96, 28), 3.15, 6.2, 3)
-        if not menu and not sleeping and not showering and not brushing and not eating and not stair_transition and not diving and not turned and math.hypot(tongue_x, tongue_y) > 0:
+        if not menu and not sleeping and not showering and not brushing and not using_potty and not eating and not stair_transition and not diving and not turned and math.hypot(tongue_x, tongue_y) > 0:
             end = (int(fx + tongue_x * 120), int(fy + tongue_y * 120))
             pygame.draw.line(screen, (239, 110, 133), (fx, fy), end, 9)
             pygame.draw.circle(screen, (239, 110, 133), end, 6)
@@ -532,6 +549,26 @@ def main() -> None:
                 bubble_x = brush_x - 13 + i * 8
                 bubble_y = fy - 7 - int((elapsed * 14 + i * 4) % 10)
                 pygame.draw.circle(screen, (220, 245, 246), (bubble_x, bubble_y), 3 + i % 2, 1)
+        if using_potty:
+            start = (fx + 14, fy + 9)
+            end = (POTTY.centerx + 14, POTTY.centery + 5)
+            control = (fx + 42, end[1] - 28)
+
+            def stream_point(t: float) -> tuple[int, int]:
+                return (int((1 - t) ** 2 * start[0] + 2 * (1 - t) * t * control[0] + t ** 2 * end[0]),
+                        int((1 - t) ** 2 * start[1] + 2 * (1 - t) * t * control[1] + t ** 2 * end[1]))
+
+            pygame.draw.lines(screen, (235, 190, 68), False,
+                              [stream_point(i / 24) for i in range(25)], 3)
+            for i in range(5):
+                t = (elapsed * 1.8 + i / 5) % 1
+                pygame.draw.circle(screen, (255, 229, 109), stream_point(t), 3)
+            for i in range(4):
+                phase = (elapsed * 2 + i / 4) % 1
+                splash_x = end[0] + int((i - 1.5) * 6 * phase)
+                splash_y = end[1] - int(15 * math.sin(phase * math.pi))
+                pygame.draw.circle(screen, (255, 225, 105), (splash_x, splash_y), 2)
+            pygame.draw.arc(screen, (202, 229, 157), (end[0] - 15, end[1] - 3, 30, 12), 3.2, 6.1, 2)
 
         # A mosca voa acima do sapo e permanece visível quando seus caminhos se cruzam.
         if not inside:

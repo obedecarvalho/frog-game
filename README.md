@@ -12,6 +12,7 @@ minhoca do prato, que reaparece cinco segundos depois. A escada leva a outro
 andar, onde fica o chuveiro: ao entrar nele, o sapo fecha os olhos e toma banho
 por cinco segundos, segurando uma escova. Use a escada novamente para voltar.
 No mesmo andar, aproxime-se da pia para o sapo escovar os dentes.
+Ao se aproximar do penico verde, ele o usa por cinco segundos.
 
 Execute com:
 
