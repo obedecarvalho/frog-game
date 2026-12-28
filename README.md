@@ -1,0 +1,61 @@
+# Playground do controle
+
+## O sapinho
+
+Uma brincadeira para crianças pequenas: o sapo pula pela grama, nada na lagoa
+e pode fazer caretas e outras brincadeiras. Execute com:
+
+```bash
+uv run jogo-sapo
+```
+
+Use o analógico esquerdo ou direcional para mover e o analógico direito para
+mostrar e direcionar a língua. Os botões 0 a 7 fazem ações divertidas; Home,
+Select ou Start abrem o menu para adultos. No menu, use o direcional e o botão
+2 (X) para escolher.
+
+L2 (botão 6) levanta a mão esquerda e R2 (botão 7) levanta a mão direita.
+R1 (botão 5) muda a cor da língua.
+Arregalar os olhos e inchar são movimentos repetidos três vezes.
+
+No teclado, use WASD ou setas para mover, teclas 1 a 8 para as ações e Esc para
+abrir o menu. No menu, use as setas e Enter.
+
+## Playground de diagnóstico
+
+Um pequeno jogo em Python e Pygame para experimentar controles USB, incluindo
+o **SHANWAN PS3/PC Gamepad**. Mova o boneco pela tela e acompanhe os valores
+brutos de eixos, botões e direcionais em tempo real.
+
+## Executar
+
+Com [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv run teste-controle
+```
+
+Ou, em um ambiente virtual com Python 3.13 ou superior:
+
+```bash
+pip install -e .
+teste-controle
+```
+
+Conecte o controle antes ou durante a execução. O jogo usa o primeiro controle
+disponível e tenta reconectar automaticamente. Uma sessão gráfica é necessária.
+
+## Comandos
+
+- Analógico esquerdo (eixos 0 e 1) ou direcional: mover.
+- Analógico direito (eixos 2 e 3): mudar a direção do olhar.
+- Botão 5: correr; botão 0: trocar cor; botão 1: voltar ao centro;
+  botão 2: ligar/desligar rastro.
+- Teclado: WASD ou setas, Shift para correr, C para cor, R para voltar ao
+  centro, T para rastro e Esc para sair.
+
+Os números são os que o Pygame recebe, não necessariamente os símbolos impressos
+no controle. O mapeamento pode mudar conforme o sistema e o modo PS3/PC; use o
+painel para descobrir os eixos e botões disponíveis. Eixos até 8 e botões até
+32 são exibidos; os valores dos analógicos incluem uma zona morta para evitar
+movimentos involuntários.
