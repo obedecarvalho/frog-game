@@ -14,8 +14,8 @@ HOUSE = pygame.Rect(260, 44, 120, 75)
 ROOM = pygame.Rect(80, 65, 840, 570)
 BED = pygame.Rect(130, 110, 150, 200)
 TABLE = pygame.Rect(710, 140, 150, 100)
-BATHTUB = pygame.Rect(130, 405, 200, 150)
-STAIRS = pygame.Rect(680, 385, 200, 155)
+POOL = pygame.Rect(130, 405, 200, 150)
+STAIRS = pygame.Rect(720, 415, 120, 105)
 SHOWER = pygame.Rect(130, 385, 200, 155)
 SINK = pygame.Rect(140, 150, 180, 120)
 POTTY = pygame.Rect(720, 155, 120, 100)
@@ -33,8 +33,8 @@ def in_water(x: float, y: float, inside: bool, upstairs: bool = False) -> bool:
         return in_pond(x, y)
     if upstairs:
         return False
-    return ((x - BATHTUB.centerx) / (BATHTUB.width / 2 - 12)) ** 2 + (
-        (y - BATHTUB.centery) / (BATHTUB.height / 2 - 12)
+    return ((x - POOL.centerx) / (POOL.width / 2 - 12)) ** 2 + (
+        (y - POOL.centery) / (POOL.height / 2 - 12)
     ) ** 2 < 1
 
 
@@ -57,7 +57,8 @@ def touches_roof(x: float, y: float) -> bool:
     return all(sign >= 0 for sign in signs) or all(sign <= 0 for sign in signs)
 
 
-def can_stand(x: float, y: float, inside: bool, upstairs: bool = False) -> bool:
+def can_stand(x: float, y: float, inside: bool, upstairs: bool = False,
+              house_enabled: bool = True) -> bool:
     """Testa o espaço ocupado pelo sapo, mantendo a colisão independente do desenho."""
     if inside:
         if not (ROOM.left + FROG_RADIUS <= x <= ROOM.right - FROG_RADIUS
@@ -65,9 +66,9 @@ def can_stand(x: float, y: float, inside: bool, upstairs: bool = False) -> bool:
             return False
         obstacles = (SHOWER, SINK, POTTY, STAIRS) if upstairs else FURNITURE
     else:
-        if touches_roof(x, y):
+        if house_enabled and touches_roof(x, y):
             return False
-        obstacles = (HOUSE,)
+        obstacles = (HOUSE,) if house_enabled else ()
     return not any(rect.inflate(FROG_RADIUS * 2, FROG_RADIUS * 2).collidepoint(x, y)
                    for rect in obstacles)
 
@@ -108,6 +109,8 @@ def main() -> None:
         "right_hand": make_sound(490, 0.12),
     }
     sound_on = True
+    action_speeds = [("Rápida", 3.0), ("Normal", 5.0), ("Lenta", 10.0)]
+    speed_index = 1
 
     def play(name: str) -> None:
         if sound_on and sounds[name]:
@@ -116,6 +119,7 @@ def main() -> None:
     joystick = None
     x, y = 320.0, 390.0
     inside = False
+    house_enabled = True
     upstairs = False
     stairs_cooldown = 0.0
     stairs_ready = True
@@ -140,6 +144,7 @@ def main() -> None:
     using_potty = 0.0
     potty_cooldown = 0.0
     eating = 0.0
+    eating_duration = action_speeds[speed_index][1]
     worm_wait = 0.0
     table_cooldown = 0.0
     running = True
@@ -189,14 +194,24 @@ def main() -> None:
                     menu = not menu
                 elif menu:
                     if event.key in (pygame.K_UP, pygame.K_w):
-                        menu_choice = (menu_choice - 1) % 3
+                        menu_choice = (menu_choice - 1) % 5
                     elif event.key in (pygame.K_DOWN, pygame.K_s):
-                        menu_choice = (menu_choice + 1) % 3
+                        menu_choice = (menu_choice + 1) % 5
                     elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
                         if menu_choice == 0:
                             menu = False
                         elif menu_choice == 1:
                             sound_on = not sound_on
+                        elif menu_choice == 2:
+                            house_enabled = not house_enabled
+                            if not house_enabled and inside:
+                                inside, upstairs = False, False
+                                x, y = float(HOUSE.centerx), float(HOUSE.bottom + FROG_RADIUS + 23)
+                                sleeping = showering = brushing = eating = using_potty = stair_transition = 0.0
+                                effects.clear()
+                                bubbles.clear()
+                        elif menu_choice == 3:
+                            speed_index = (speed_index + 1) % len(action_speeds)
                         else:
                             running = False
                 elif not sleeping and not showering and not brushing and not using_potty and not eating and not stair_transition and event.key in key_actions:
@@ -211,6 +226,16 @@ def main() -> None:
                         menu = False
                     elif menu_choice == 1:
                         sound_on = not sound_on
+                    elif menu_choice == 2:
+                        house_enabled = not house_enabled
+                        if not house_enabled and inside:
+                            inside, upstairs = False, False
+                            x, y = float(HOUSE.centerx), float(HOUSE.bottom + FROG_RADIUS + 23)
+                            sleeping = showering = brushing = eating = using_potty = stair_transition = 0.0
+                            effects.clear()
+                            bubbles.clear()
+                    elif menu_choice == 3:
+                        speed_index = (speed_index + 1) % len(action_speeds)
                     else:
                         running = False
                 elif not menu and not sleeping and not showering and not brushing and not using_potty and not eating and not stair_transition and event.button in actions:
@@ -247,7 +272,7 @@ def main() -> None:
             if abs(menu_dy) < 0.3:
                 menu_move_ready = True
             elif menu_move_ready:
-                menu_choice = (menu_choice + (1 if menu_dy > 0 else -1)) % 3
+                menu_choice = (menu_choice + (1 if menu_dy > 0 else -1)) % 5
                 menu_move_ready = False
         else:
             transitioning = stair_transition > 0
@@ -316,31 +341,32 @@ def main() -> None:
                     effects.clear()
                     hop_phase = 0
                 elif inside and not upstairs and not bed_cooldown and bed_contact.collidepoint(next_x, next_y):
-                    sleeping = 5.0
+                    sleeping = action_speeds[speed_index][1]
                     x, y = float(BED.centerx), float(BED.centery + 20)
                     effects.clear()
                     hop_phase = 0
                 elif inside and upstairs and not shower_cooldown and SHOWER.inflate(FROG_RADIUS * 2, FROG_RADIUS * 2).collidepoint(next_x, next_y):
-                    showering = 5.0
+                    showering = action_speeds[speed_index][1]
                     x, y = float(SHOWER.centerx), float(SHOWER.centery + 10)
                     effects.clear()
                     hop_phase = 0
                 elif inside and upstairs and not sink_cooldown and SINK.inflate(FROG_RADIUS * 2, FROG_RADIUS * 2).collidepoint(next_x, next_y):
-                    brushing = 5.0
+                    brushing = action_speeds[speed_index][1]
                     x, y = float(SINK.centerx), float(SINK.bottom + FROG_RADIUS + 3)
                     effects.clear()
                     hop_phase = 0
                 elif inside and upstairs and not potty_cooldown and POTTY.inflate(FROG_RADIUS * 2, FROG_RADIUS * 2).collidepoint(next_x, next_y):
-                    using_potty = 5.0
+                    using_potty = action_speeds[speed_index][1]
                     x, y = float(POTTY.centerx), float(POTTY.bottom + FROG_RADIUS + 3)
                     effects.clear()
                     hop_phase = 0
                 elif inside and not upstairs and not table_cooldown and not worm_wait and TABLE.inflate(FROG_RADIUS * 2, FROG_RADIUS * 2).collidepoint(next_x, next_y):
-                    eating = 3.0
+                    eating_duration = action_speeds[speed_index][1]
+                    eating = eating_duration
                     x, y = float(TABLE.centerx), float(TABLE.bottom + FROG_RADIUS + 3)
                     effects.clear()
                     hop_phase = 0
-                elif (not inside and dy < 0
+                elif (not inside and house_enabled and dy < 0
                       and HOUSE.centerx - 25 <= next_x <= HOUSE.centerx + 25
                       and y >= HOUSE.bottom + FROG_RADIUS
                       and next_y <= HOUSE.bottom + FROG_RADIUS):
@@ -354,9 +380,9 @@ def main() -> None:
                     bubbles.clear()
                 else:
                     # Testar cada eixo separadamente permite deslizar pelas paredes.
-                    if can_stand(next_x, y, inside, upstairs) and ("dive" not in effects or in_water(next_x, y, inside, upstairs)):
+                    if can_stand(next_x, y, inside, upstairs, house_enabled) and ("dive" not in effects or in_water(next_x, y, inside, upstairs)):
                         x = next_x
-                    if can_stand(x, next_y, inside, upstairs) and ("dive" not in effects or in_water(x, next_y, inside, upstairs)):
+                    if can_stand(x, next_y, inside, upstairs, house_enabled) and ("dive" not in effects or in_water(x, next_y, inside, upstairs)):
                         y = next_y
                 hop_phase += dt * 10
                 hop_sound_timer -= dt
@@ -385,20 +411,19 @@ def main() -> None:
             pygame.draw.ellipse(screen, (118, 205, 229), POND)
             pygame.draw.arc(screen, (190, 236, 242), (650, 275, 90, 35), 0.3, 2.7, 3)
             pygame.draw.arc(screen, (190, 236, 242), (785, 410, 70, 25), 0.3, 2.7, 3)
-            pygame.draw.rect(screen, (165, 113, 68), HOUSE)
-            for plank_y in range(HOUSE.top + 20, HOUSE.bottom, 24):
-                pygame.draw.line(screen, (133, 86, 54), (HOUSE.left, plank_y), (HOUSE.right, plank_y), 2)
-            roof = roof_points()
-            pygame.draw.polygon(screen, (120, 80, 54), roof)
-            pygame.draw.lines(screen, (98, 65, 45), False, roof, 5)
-            door = pygame.Rect(HOUSE.centerx - 22, HOUSE.bottom - 49, 44, 49)
-            pygame.draw.rect(screen, (105, 69, 43), door)
-            pygame.draw.line(screen, (139, 96, 60), (door.centerx, door.top + 2),
-                             (door.centerx, door.bottom - 2), 2)
-            pygame.draw.circle(screen, (231, 192, 108), (door.right - 8, door.centery), 3)
-            window = pygame.Rect(HOUSE.left + 8, door.top, 26, 26)
-            pygame.draw.rect(screen, (113, 76, 49), window)
-            pygame.draw.rect(screen, (164, 209, 211), window.inflate(-7, -7))
+            if house_enabled:
+                pygame.draw.rect(screen, (165, 113, 68), HOUSE)
+                for plank_y in range(HOUSE.top + 20, HOUSE.bottom, 24):
+                    pygame.draw.line(screen, (133, 86, 54), (HOUSE.left, plank_y), (HOUSE.right, plank_y), 2)
+                roof = roof_points()
+                pygame.draw.polygon(screen, (120, 80, 54), roof)
+                pygame.draw.lines(screen, (98, 65, 45), False, roof, 5)
+                door = pygame.Rect(HOUSE.centerx - 22, HOUSE.bottom - 49, 44, 49)
+                pygame.draw.rect(screen, (105, 69, 43), door)
+                pygame.draw.circle(screen, (231, 192, 108), (door.right - 8, door.centery), 3)
+                window = pygame.Rect(HOUSE.left + 8, door.top, 26, 26)
+                pygame.draw.rect(screen, (113, 76, 49), window)
+                pygame.draw.rect(screen, (164, 209, 211), window.inflate(-7, -7))
         else:
             screen.fill((189, 157, 122))
             pygame.draw.rect(screen, (246, 224, 181), ROOM, border_radius=10)
@@ -409,17 +434,17 @@ def main() -> None:
                 pygame.draw.rect(screen, (240, 244, 226), BED.inflate(-14, -14), border_radius=8)
                 pygame.draw.rect(screen, (153, 197, 220), (BED.x + 8, BED.y + 85, BED.width - 16, BED.height - 93), border_radius=6)
                 pygame.draw.rect(screen, (255, 252, 235), (BED.x + 30, BED.y + 24, BED.width - 60, 48), border_radius=14)
-                pygame.draw.ellipse(screen, (224, 224, 211), BATHTUB.inflate(8, 8))
-                pygame.draw.ellipse(screen, (255, 252, 237), BATHTUB)
-                pygame.draw.ellipse(screen, (118, 205, 229), BATHTUB.inflate(-24, -24))
-                pygame.draw.arc(screen, (190, 236, 242), (BATHTUB.x + 40, BATHTUB.y + 50, 65, 25), 0.3, 2.7, 3)
-                pygame.draw.circle(screen, (156, 168, 165), (BATHTUB.right - 27, BATHTUB.centery - 42), 7)
+                pygame.draw.ellipse(screen, (224, 224, 211), POOL.inflate(8, 8))
+                pygame.draw.ellipse(screen, (255, 252, 237), POOL)
+                pygame.draw.ellipse(screen, (118, 205, 229), POOL.inflate(-24, -24))
+                pygame.draw.arc(screen, (190, 236, 242), (POOL.x + 40, POOL.y + 50, 65, 25), 0.3, 2.7, 3)
+                pygame.draw.circle(screen, (156, 168, 165), (POOL.right - 27, POOL.centery - 42), 7)
                 pygame.draw.rect(screen, (180, 121, 75), TABLE, border_radius=12)
                 pygame.draw.rect(screen, (204, 151, 97), TABLE.inflate(-12, -12), border_radius=8)
                 pygame.draw.circle(screen, (239, 239, 220), TABLE.center, 28)
                 pygame.draw.circle(screen, (203, 215, 205), TABLE.center, 20, 2)
                 if not worm_wait:
-                    worm_length = 1.0 if not eating else eating / 3.0
+                    worm_length = 1.0 if not eating else eating / eating_duration
                     points = [(TABLE.centerx - 16 + i * 4,
                                TABLE.centery + int(4 * math.sin(i * 0.8 - elapsed * 5)))
                               for i in range(max(2, int(9 * worm_length)))]
@@ -582,12 +607,15 @@ def main() -> None:
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             overlay.fill((30, 50, 35, 145))
             screen.blit(overlay, (0, 0))
-            pygame.draw.rect(screen, (255, 252, 227), (290, 170, 420, 360), border_radius=24)
+            pygame.draw.rect(screen, (255, 252, 227), (290, 130, 420, 440), border_radius=24)
             heading = font.render("Menu", True, (45, 90, 58))
             screen.blit(heading, heading.get_rect(center=(500, 220)))
-            options = ["Continuar", f"Sons: {'ligados' if sound_on else 'desligados'}", "Sair do jogo"]
+            options = ["Continuar", f"Sons: {'ligados' if sound_on else 'desligados'}",
+                       f"Casa: {'habilitada' if house_enabled else 'desabilitada'}",
+                       f"Ações: {action_speeds[speed_index][0]} ({int(action_speeds[speed_index][1])} s)",
+                       "Sair do jogo"]
             for i, label in enumerate(options):
-                rect = pygame.Rect(340, 265 + i * 65, 320, 50)
+                rect = pygame.Rect(340, 250 + i * 57, 320, 48)
                 if i == menu_choice:
                     pygame.draw.rect(screen, (181, 224, 151), rect, border_radius=12)
                 image = small.render(label, True, (45, 90, 58))

@@ -1,5 +1,6 @@
-# visual
-* criar comodos casa do sapo: separar area atual de banheiro, adicionar escovar os dentres
+# musica
+* adicionar musica de fundo
+* adicionar musica para acoes
 
 # interações do jogo
 * comer a mosca

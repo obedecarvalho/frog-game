@@ -6,13 +6,13 @@ Uma brincadeira para crianças pequenas: o sapo pula pela grama, nada na lagoa
 e pode fazer caretas e outras brincadeiras. Caminhe até a porta da casinha
 para entrar; por dentro, volte pela porta para sair. Os móveis e paredes são
 obstáculos, mas o sapo pode deslizar ao longo deles. Dentro da casa há também
-uma banheira: entre nela para nadar e use R1 para mergulhar, como no lago.
-Ao chegar à cama, o sapo dorme por cinco segundos; ao chegar à mesa, come a
+uma piscina: entre nela para nadar e use R1 para mergulhar, como no lago.
+Ao chegar à cama, o sapo dorme; ao chegar à mesa, come a
 minhoca do prato, que reaparece cinco segundos depois. A escada leva a outro
 andar, onde fica o chuveiro: ao entrar nele, o sapo fecha os olhos e toma banho
-por cinco segundos, segurando uma escova. Use a escada novamente para voltar.
+segurando uma escova. Use a escada novamente para voltar.
 No mesmo andar, aproxime-se da pia para o sapo escovar os dentes.
-Ao se aproximar do penico verde, ele o usa por cinco segundos.
+Ao se aproximar do penico verde, ele o usa por alguns segundos.
 
 Execute com:
 
@@ -23,7 +23,10 @@ uv run jogo-sapo
 Use o analógico esquerdo ou direcional para mover e o analógico direito para
 mostrar e direcionar a língua. Os botões 0 a 7 fazem ações divertidas; Select
 ou Start abrem o menu para adultos. No menu, use o direcional e o botão
-2 (X) para escolher.
+2 (X) para escolher. O menu também permite habilitar ou desabilitar a casa.
+Em **Ações**, escolha a duração das atividades: rápida (3 segundos), normal
+(5 segundos) ou lenta (10 segundos). A mudança vale para a próxima atividade;
+os gestos curtos e a escada mantêm sua duração.
 
 L2 (botão 6) levanta a mão esquerda e R2 (botão 7) levanta a mão direita.
 Pressione os dois juntos para o sapo pular no lugar com braços e pernas abertos.
